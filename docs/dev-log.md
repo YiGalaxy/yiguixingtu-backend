@@ -43,9 +43,9 @@
 - 存储：图片写入 `UPLOAD_DIR` 配置目录（默认 `./data/media`），容器卷持久化到 `/var/lib/yiguixingtu/media`，Nginx 通过 `/media/` 提供只读访问；数据库只存随机存储键和原始文件元数据。
 - 校验：默认最多 10 MiB；仅允许 PNG/JPEG/GIF/WebP，校验文件签名与 multipart MIME 一致，PNG/JPEG/GIF 另经 ImageIO 解码；原始文件名只作为展示元数据，不参与存储路径。使用 UUID 文件名并限制路径解析必须留在存储根目录内。
 - 删除保护：文章封面引用媒体时返回 409；外键约束作最后保护。文章删除后允许删除媒体记录和文件。
-- 验证：`ApplicationContextTest.postCrudPublicationFiltersPaginationAndRelationConstraints` 通过真实 HTTP multipart 上传、媒体分页、封面引用冲突与解除引用后删除流程；完整 `clean verify` 待本切片收尾时运行。真实 Docker/MySQL/Redis 验证由集成环境启动后补测。
+- 验证：`mvn -B -ntp clean verify` 通过（9 项测试）；测试覆盖真实 HTTP multipart 上传、媒体分页、封面引用冲突与解除引用后删除流程。真实 Docker/MySQL/Redis 验证由集成环境启动后补测。
 - 提交：待全量测试通过后提交 `feat(媒体): 增加安全图片上传与媒体库接口`。
-- 下一步：根据 OpenAPI 继续站点配置、图库/角色图、留言与评论管理和前台提交接口。
+- 下一步：实现留言/评论管理、站点配置和仪表盘统计。
 
 ## 2026-12-04：访客评论与留言审核切片
 
@@ -55,3 +55,12 @@
 - 验证：`mvn -B -ntp clean verify` 通过（9 项测试）；端到端测试覆盖评论等待审核时对公开端隐藏、审核通过后公开出现、留言两种来源隔离筛选和消息状态/备注更新。
 - 提交：待全量测试通过后提交 `feat(互动): 增加评论留言提交与后台审核`。
 - 下一步：仪表盘真实统计和可编辑站点配置。
+
+## 2026-12-04：站点设置与仪表盘切片
+
+- 契约：按 `docs/api/openapi.yaml` 实现公开站点配置、后台配置读取/更新和后台仪表盘统计；站点配置使用单例 JSON 文档保留契约中的可扩展字段。
+- 公开过滤：关闭的社交链接、页脚链接、图库项和角色项不返回；精选文章只返回已公开发布的 slug，并向图库/角色资源补充可直接访问的 `/media/` URL。媒体删除会检查文章封面和站点 JSON 配置引用，仍被引用时返回 409。
+- 验证：`mvn -B -ntp clean verify` 通过（9 项测试）；覆盖仪表盘真实计数、配置写入和公开端过滤禁用项、媒体被图库引用时拒绝删除以及清除引用后删除成功。H2/MySQL mode 完成 Flyway V1-V5 测试；生产 MySQL/Redis 运行待 Compose 实测。
+- 提交：待测试确认后提交 `feat(站点): 增加站点配置和仪表盘统计`。
+- Docker：因容器内 Maven 仓库访问慢，Dockerfile 改为仅用 JRE 运行宿主机预构建 JAR；Compose 前先执行 `mvn -B -ntp clean package -DskipTests`。完整 Docker/Compose 启动待集成环境验证。
+- 下一步：补齐 API 文档核对、前后端联调与真实 MySQL/Redis/Compose 验收。

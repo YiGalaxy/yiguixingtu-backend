@@ -31,10 +31,11 @@ Local Swagger UI is available at `/swagger-ui/index.html` when the local profile
 Copy `.env.example` to `.env`, replace the local placeholders, build the frontend into `../yiguixingtu-frontend/dist`, then run:
 
 ```powershell
+mvn -B -ntp clean package -DskipTests
 docker compose up --build
 ```
 
-The local Nginx entry is `http://localhost:8088`. Compose binds the sibling frontend build output; deploy environments must provide the frontend `dist` directory or adapt the image/build context. Never commit `.env`.
+The runtime image uses the prebuilt executable JAR so it does not need to resolve Maven dependencies during Docker builds. Run the Maven build first after every backend change. The local Nginx entry is `http://localhost:8088`. Compose binds the sibling frontend build output; deploy environments must provide the frontend `dist` directory or adapt the image/build context. Never commit `.env`.
 
 For the first administrator only, set `ADMIN_BOOTSTRAP_USERNAME` and a strong `ADMIN_BOOTSTRAP_PASSWORD` before the first startup. The backend creates an administrator only when the admin table is empty; it stores a BCrypt hash and never logs the password. Remove the one-time bootstrap variables after the first startup. There is no default account or password.
 

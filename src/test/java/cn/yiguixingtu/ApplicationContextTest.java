@@ -349,6 +349,27 @@ class ApplicationContextTest {
         ResponseEntity<String> updatedMessage = restTemplate.exchange("/api/admin/messages/" + messageId,
                 HttpMethod.PATCH, new HttpEntity<>("{\"status\":\"resolved\",\"adminNote\":\"已回复\"}", adminHeaders), String.class);
         assertEquals(HttpStatus.OK, updatedMessage.getStatusCode());
+        ResponseEntity<String> dashboard = restTemplate.exchange("/api/admin/dashboard", HttpMethod.GET,
+                new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, dashboard.getStatusCode());
+        assertTrue(((Number) com.jayway.jsonpath.JsonPath.read(dashboard.getBody(), "$.data.publishedPosts")).longValue() >= 1);
+        assertTrue(((Number) com.jayway.jsonpath.JsonPath.read(dashboard.getBody(), "$.data.pendingComments")).longValue() >= 0);
+
+        String siteSettingsJson = "{\"siteTitle\":\"亿轨星途\",\"heroTitle\":\"出发\","
+                + "\"socialLinks\":[{\"platform\":\"github\",\"label\":\"代码\",\"url\":\"https://github.com/example\",\"sortOrder\":1,\"enabled\":true},"
+                + "{\"platform\":\"x\",\"label\":\"隐藏\",\"url\":\"https://x.com/example\",\"sortOrder\":2,\"enabled\":false}],"
+                + "\"footerLinks\":[],\"gallery\":[{\"mediaId\":" + mediaId
+                + ",\"title\":\"测试图库\",\"description\":\"图库测试\",\"sortOrder\":1,\"enabled\":true}],"
+                + "\"heroCharacters\":[],\"featuredPostSlugs\":[]}";
+        ResponseEntity<String> savedSettings = restTemplate.exchange("/api/admin/site-settings", HttpMethod.PUT,
+                new HttpEntity<>(siteSettingsJson, adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, savedSettings.getStatusCode());
+        ResponseEntity<String> publicSettings = restTemplate.getForEntity("/api/site", String.class);
+        assertEquals("亿轨星途", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.siteTitle"));
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks.length()"));
+        ResponseEntity<String> mediaUsedByGallery = restTemplate.exchange("/api/admin/media/" + mediaId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, mediaUsedByGallery.getStatusCode());
 
         ResponseEntity<String> withdrawn = restTemplate.exchange("/api/admin/posts/" + postId + "/status", HttpMethod.PATCH,
                 new HttpEntity<>("{\"status\":\"draft\"}", adminHeaders), String.class);
@@ -364,6 +385,9 @@ class ApplicationContextTest {
         ResponseEntity<String> mediaList = restTemplate.exchange("/api/admin/media?page=1&size=10&q=cover.png",
                 HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(mediaList.getBody(), "$.data.total"));
+        String clearedSettings = "{\"socialLinks\":[],\"footerLinks\":[],\"gallery\":[],\"heroCharacters\":[],\"featuredPostSlugs\":[]}";
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/site-settings", HttpMethod.PUT,
+                new HttpEntity<>(clearedSettings, adminHeaders), String.class).getStatusCode());
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/media/" + mediaId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
     }

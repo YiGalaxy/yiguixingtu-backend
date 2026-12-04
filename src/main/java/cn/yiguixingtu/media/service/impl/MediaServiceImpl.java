@@ -8,6 +8,8 @@ import cn.yiguixingtu.media.dto.MediaAssetDto;
 import cn.yiguixingtu.media.entity.MediaAsset;
 import cn.yiguixingtu.media.mapper.MediaAssetMapper;
 import cn.yiguixingtu.media.service.MediaService;
+import cn.yiguixingtu.site.entity.SiteSettings;
+import cn.yiguixingtu.site.mapper.SiteSettingsMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,20 +27,27 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class MediaServiceImpl implements MediaService {
 
     private final MediaAssetMapper mediaMapper;
     private final PostMapper postMapper;
+    private final SiteSettingsMapper settingsMapper;
+    private final ObjectMapper objectMapper;
     private final Path storageDirectory;
     private final long maxBytes;
 
     public MediaServiceImpl(MediaAssetMapper mediaMapper, PostMapper postMapper,
+                            SiteSettingsMapper settingsMapper, ObjectMapper objectMapper,
                             @Value("${media.storage-dir:./data/media}") String storageDirectory,
                             @Value("${media.max-upload-bytes:10485760}") long maxBytes) {
         this.mediaMapper = mediaMapper;
         this.postMapper = postMapper;
+        this.settingsMapper = settingsMapper;
+        this.objectMapper = objectMapper;
         this.storageDirectory = Path.of(storageDirectory).toAbsolutePath().normalize();
         this.maxBytes = maxBytes;
     }
@@ -120,6 +130,9 @@ public class MediaServiceImpl implements MediaService {
         if (postMapper.selectCount(Wrappers.<Post>lambdaQuery().eq(Post::getCoverMediaId, mediaId)) > 0) {
             throw new ApiException(HttpStatus.CONFLICT, "MEDIA_IN_USE", "仍有文章使用该图片，不能删除");
         }
+        if (isReferencedBySiteSettings(mediaId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "MEDIA_IN_USE", "站点配置仍在使用该图片，不能删除");
+        }
         try {
             mediaMapper.deleteById(mediaId);
         } catch (DataIntegrityViolationException exception) {
@@ -130,6 +143,25 @@ public class MediaServiceImpl implements MediaService {
         } catch (IOException exception) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "MEDIA_DELETE_FAILED", "图片文件删除失败");
         }
+    }
+
+    private boolean isReferencedBySiteSettings(long mediaId) {
+        SiteSettings settings = settingsMapper.selectById(1);
+        if (settings == null || !StringUtils.hasText(settings.getPayload())) return false;
+        try {
+            Map<String, Object> config = objectMapper.readValue(settings.getPayload(), new TypeReference<>() { });
+            return references(config.get("gallery"), "mediaId", mediaId)
+                    || references(config.get("heroCharacters"), "imageMediaId", mediaId);
+        } catch (Exception exception) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_INVALID", "站点配置无法读取");
+        }
+    }
+
+    private boolean references(Object value, String idKey, long mediaId) {
+        if (!(value instanceof List<?> list)) return false;
+        return list.stream().filter(Map.class::isInstance).map(item -> (Map<?, ?>) item)
+                .map(item -> item.get(idKey)).filter(Number.class::isInstance)
+                .map(Number.class::cast).anyMatch(id -> id.longValue() == mediaId);
     }
 
     private Path resolveStorageKey(String key) {
