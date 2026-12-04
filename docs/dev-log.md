@@ -93,3 +93,10 @@
 - 行为：后台标签新增/更新/查询持久化完整字段并按 sortOrder、id 排序；公开文章列表和详情只返回已启用标签，显示标签也按 sortOrder、id 排列；后台文章仍保留已禁用关联供编辑。
 - 验证：`mvn -B -ntp clean verify` 通过（9 项测试），覆盖字段读写、默认值、标签排序、禁用标签公开过滤及后台保留；Docker Compose 重建后 backend healthy，真实 MySQL 成功应用 V6。
 - 提交：`fb83531c914de136bac02cc8c1c7a755c2e91cca` `feat(标签): 补齐标签描述排序与启用管理`。
+
+## 2026-12-05：精选文章顺序与固定首页人物配置清理
+
+- 站点配置中的首页人物立绘为固定前端素材，不再作为站点可配内容。公开和后台配置响应移除旧 heroCharacters 字段；保存时忽略历史字段并清除其媒体引用保护。OpenAPI 删除已废弃的 HeroCharacter schema。
+- 首页精选文章从站点配置读取 slug 时，按管理员保存顺序过滤仍公开发布的文章，避免数据库返回顺序改变首页排序。
+- 验证：mvn -B -ntp clean verify 通过，9 项测试全通过；集成测试验证历史 heroCharacters 不出现在公开/管理响应，选择 slug 保持有效。
+- 前端对应提交：`d2b5768cf050a7d7b1522fb482a555b130906245`；后端提交：`b54f4c4d4c1f39da2076a17110cc9cc7fa595998` `fix(站点): 清理固定首页角色配置并保持精选顺序`。OpenAPI SHA-256：`A2E9197AAF88635DDCD1F77DEDCEE9F4BC528522BC19C44756DFA4D32F0487B0`。
