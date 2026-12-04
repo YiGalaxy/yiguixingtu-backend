@@ -147,6 +147,85 @@ class ApplicationContextTest {
         verifyNoInteractions(mapper);
     }
 
+    @Test
+    void taxonomyCrudRespectsPublicEnabledStateAndUniqueSlugs() {
+        ResponseEntity<String> csrfResponse = restTemplate.getForEntity("/api/admin/auth/csrf", String.class);
+        String csrfToken = com.jayway.jsonpath.JsonPath.read(csrfResponse.getBody(), "$.data.token");
+        String csrfCookie = cookieValue(csrfResponse, "XSRF-TOKEN");
+        HttpHeaders loginHeaders = jsonHeaders();
+        loginHeaders.set("Cookie", csrfCookie);
+        loginHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> login = restTemplate.exchange("/api/admin/auth/login", HttpMethod.POST,
+                new HttpEntity<>("{\"username\":\"testadmin\",\"password\":\"Test-only-Admin-Password-7f2a\"}", loginHeaders),
+                String.class);
+        assertEquals(HttpStatus.OK, login.getStatusCode());
+        String sessionCookie = cookieValue(login, "YIGUI_SESSION");
+        assertNotNull(sessionCookie, "successful login must set the documented session cookie");
+        assertTrue(login.getHeaders().get(HttpHeaders.SET_COOKIE).stream()
+                .anyMatch(header -> header.startsWith("YIGUI_SESSION=") && header.contains("HttpOnly")));
+
+        HttpHeaders adminHeaders = jsonHeaders();
+        adminHeaders.set("Cookie", sessionCookie + "; " + csrfCookie);
+        adminHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> created = restTemplate.exchange("/api/admin/categories", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"城市漫游\",\"slug\":\"city\",\"sortOrder\":2,\"enabled\":true}", adminHeaders),
+                String.class);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        Number categoryIdValue = com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.id");
+        long categoryId = categoryIdValue.longValue();
+        ResponseEntity<String> createdEarlier = restTemplate.exchange("/api/admin/categories", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"阅读手记\",\"slug\":\"reading\",\"sortOrder\":1,\"enabled\":true}", adminHeaders),
+                String.class);
+        assertEquals(HttpStatus.CREATED, createdEarlier.getStatusCode());
+
+        HttpHeaders readHeaders = new HttpHeaders();
+        readHeaders.set("Cookie", sessionCookie);
+        ResponseEntity<String> adminList = restTemplate.exchange("/api/admin/categories", HttpMethod.GET,
+                new HttpEntity<>(readHeaders), String.class);
+        assertEquals(HttpStatus.OK, adminList.getStatusCode());
+        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.length()"));
+
+        ResponseEntity<String> publicList = restTemplate.getForEntity("/api/categories", String.class);
+        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.length()"));
+        assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data[0].slug"));
+
+        ResponseEntity<String> duplicate = restTemplate.exchange("/api/admin/categories", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"重复分类\",\"slug\":\"city\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, duplicate.getStatusCode());
+
+        ResponseEntity<String> disabled = restTemplate.exchange("/api/admin/categories/" + categoryId, HttpMethod.PUT,
+                new HttpEntity<>("{\"name\":\"城市漫游\",\"slug\":\"city\",\"sortOrder\":2,\"enabled\":false}", adminHeaders),
+                String.class);
+        assertEquals(HttpStatus.OK, disabled.getStatusCode());
+        ResponseEntity<String> publicAfterDisable = restTemplate.getForEntity("/api/categories", String.class);
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data.length()"));
+        assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data[0].slug"));
+
+        ResponseEntity<String> createdTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"杭州\",\"slug\":\"hangzhou\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, createdTag.getStatusCode());
+        ResponseEntity<String> duplicateTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"另一个杭州\",\"slug\":\"hangzhou\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, duplicateTag.getStatusCode());
+        Number tagIdValue = com.jayway.jsonpath.JsonPath.read(createdTag.getBody(), "$.data.id");
+        long tagId = tagIdValue.longValue();
+        ResponseEntity<String> updatedTag = restTemplate.exchange("/api/admin/tags/" + tagId, HttpMethod.PUT,
+                new HttpEntity<>("{\"name\":\"杭州周末\",\"slug\":\"hangzhou-weekend\"}", adminHeaders), String.class);
+        assertEquals("杭州周末", com.jayway.jsonpath.JsonPath.read(updatedTag.getBody(), "$.data.name"));
+        ResponseEntity<String> deletedTag = restTemplate.exchange("/api/admin/tags/" + tagId, HttpMethod.DELETE,
+                new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, deletedTag.getStatusCode());
+        ResponseEntity<String> deletedCategory = restTemplate.exchange("/api/admin/categories/" + categoryId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, deletedCategory.getStatusCode());
+    }
+
+    private HttpHeaders jsonHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return headers;
+    }
+
     private String cookieValue(ResponseEntity<?> response, String name) {
         return response.getHeaders().getOrEmpty(HttpHeaders.SET_COOKIE).stream()
                 .filter(value -> value.startsWith(name + "="))

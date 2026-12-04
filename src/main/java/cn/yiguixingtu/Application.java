@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.mybatis.spring.annotation.MapperScan;
 
 @SpringBootApplication
-@MapperScan("cn.yiguixingtu")
+@MapperScan({"cn.yiguixingtu.auth.mapper", "cn.yiguixingtu.content.mapper"})
 public class Application {
 
     public static void main(String[] args) {

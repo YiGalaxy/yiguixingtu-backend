@@ -19,3 +19,11 @@
 - 已知：认证测试使用内存 SessionRepository 以免依赖外部 Redis；Docker profile 仍由 Spring Session Redis 管理。Compose/真实 MySQL/Redis 运行验证仍待 Docker Engine 启动后执行。
 - 提交：待测试确认后提交 `feat(认证): 增加首管理员初始化与CSRF会话登录`。
 - 下一步：实现分类/标签与文章持久化切片，严格按冻结 OpenAPI。
+
+## 2026-12-04：分类与标签切片
+
+- 改动：增加 Flyway V2 分类/标签表、DTO、Mapper、Service 接口/实现、Controller API 接口/实现；实现公开启用分类列表以及管理端分类/标签 CRUD、slug 唯一校验、分类排序和禁用过滤。Mapper 扫描范围收窄到 mapper 包，避免把 Service 接口错误注册为 Mapper。
+- 删除保护：Service 将数据库外键引用冲突映射为 409。文章表将在下一切片加入；被文章引用分类/标签的真实 MySQL 外键删除验证待文章表落地后一并补足。
+- 验证：`mvn -B -ntp clean verify` 通过（8 项测试）；新增 taxonomy API 测试覆盖创建/更新/删除分类标签、重复 slug 冲突、公开分类排序与禁用过滤。H2 验证 Flyway V1/V2；真实 MySQL/Redis/Compose 因 Docker Engine 未启动待后续验证。
+- 提交：待测试确认后提交 `feat(内容): 增加分类标签管理与公开分类接口`。
+- 下一步：文章表、标签关联、草稿/发布/撤回、后台与公开列表/详情。
