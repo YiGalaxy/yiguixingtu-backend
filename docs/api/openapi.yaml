@@ -907,7 +907,6 @@ components:
         socialLinks: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
         footerLinks: { type: array, items: { $ref: '#/components/schemas/FooterLink' } }
         gallery: { type: array, items: { $ref: '#/components/schemas/GalleryItem' } }
-        heroCharacters: { type: array, items: { $ref: '#/components/schemas/HeroCharacter' } }
         featuredPostSlugs: { type: array, items: { type: string } }
     SocialLink:
       type: object
@@ -933,15 +932,6 @@ components:
         mediaId: { type: integer, format: int64 }
         title: { type: string, maxLength: 160 }
         description: { type: string, maxLength: 500 }
-        sortOrder: { type: integer }
-        enabled: { type: boolean }
-    HeroCharacter:
-      type: object
-      required: [name, imageMediaId, dialogue, sortOrder, enabled]
-      properties:
-        name: { type: string, maxLength: 80 }
-        imageMediaId: { type: integer, format: int64 }
-        dialogue: { type: array, items: { type: string, maxLength: 300 } }
         sortOrder: { type: integer }
         enabled: { type: boolean }
     SiteConfigWrite:

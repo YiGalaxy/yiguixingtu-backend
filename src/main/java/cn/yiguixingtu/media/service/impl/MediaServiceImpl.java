@@ -156,8 +156,7 @@ public class MediaServiceImpl implements MediaService {
         if (settings == null || !StringUtils.hasText(settings.getPayload())) return false;
         try {
             Map<String, Object> config = objectMapper.readValue(settings.getPayload(), new TypeReference<>() { });
-            return references(config.get("gallery"), "mediaId", mediaId)
-                    || references(config.get("heroCharacters"), "imageMediaId", mediaId);
+            return references(config.get("gallery"), "mediaId", mediaId);
         } catch (Exception exception) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_INVALID", "站点配置无法读取");
         }

@@ -32,6 +32,7 @@ import org.springframework.session.Session;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -433,7 +434,8 @@ class ApplicationContextTest {
                 + "{\"platform\":\"x\",\"label\":\"隐藏\",\"url\":\"https://x.com/example\",\"sortOrder\":3,\"enabled\":false}],"
                 + "\"footerLinks\":[],\"gallery\":[{\"mediaId\":" + mediaId
                 + ",\"title\":\"测试图库\",\"description\":\"图库测试\",\"sortOrder\":1,\"enabled\":true}],"
-                + "\"heroCharacters\":[],\"featuredPostSlugs\":[]}";
+                + "\"heroCharacters\":[{\"name\":\"固定素材\",\"imageMediaId\":999,\"dialogue\":[],\"sortOrder\":1,\"enabled\":true}],"
+                + "\"featuredPostSlugs\":[\"" + publishedSlug + "\"]}";
         ResponseEntity<String> savedSettings = restTemplate.exchange("/api/admin/site-settings", HttpMethod.PUT,
                 new HttpEntity<>(siteSettingsJson, adminHeaders), String.class);
         assertEquals(HttpStatus.OK, savedSettings.getStatusCode());
@@ -441,8 +443,11 @@ class ApplicationContextTest {
         assertEquals("亿轨星途", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.siteTitle"));
         assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks.length()"));
         assertEquals("https://facebook.com/example", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks[1].url"));
+        assertEquals(publishedSlug, com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.featuredPostSlugs[0]"));
+        assertFalse(((java.util.Map<?, ?>) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data")).containsKey("heroCharacters"));
         ResponseEntity<String> adminSettings = restTemplate.exchange("/api/admin/site-settings", HttpMethod.GET,
                 new HttpEntity<>(adminHeaders), String.class);
+        assertFalse(((java.util.Map<?, ?>) com.jayway.jsonpath.JsonPath.read(adminSettings.getBody(), "$.data")).containsKey("heroCharacters"));
         String uploadedMediaUrl = (String) com.jayway.jsonpath.JsonPath.read(uploadedMedia.getBody(), "$.data.url");
         String configuredGalleryUrl = (String) com.jayway.jsonpath.JsonPath.read(adminSettings.getBody(), "$.data.gallery[0].url");
         assertEquals(uploadedMediaUrl, configuredGalleryUrl);

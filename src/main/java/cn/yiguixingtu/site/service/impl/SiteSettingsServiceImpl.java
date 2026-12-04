@@ -40,14 +40,15 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
     public Map<String, Object> getAdmin() {
         Map<String, Object> config = read();
         addMediaUrls(config.get("gallery"), "mediaId");
-        addMediaUrls(config.get("heroCharacters"), "imageMediaId");
+        config.remove("heroCharacters");
         return config;
     }
 
     @Override
     public Map<String, Object> getPublic() {
         Map<String, Object> config = read();
-        for (String key : List.of("socialLinks", "footerLinks", "gallery", "heroCharacters")) {
+        config.remove("heroCharacters");
+        for (String key : List.of("socialLinks", "footerLinks", "gallery")) {
             Object value = config.get(key);
             if (value instanceof List<?> list) {
                 config.put(key, list.stream().filter(Map.class::isInstance)
@@ -56,14 +57,14 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
             }
         }
         addMediaUrls(config.get("gallery"), "mediaId");
-        addMediaUrls(config.get("heroCharacters"), "imageMediaId");
         Object featured = config.get("featuredPostSlugs");
         if (featured instanceof List<?> slugs) {
-            List<String> published = postMapper.selectList(Wrappers.<Post>lambdaQuery()
+            Set<String> published = postMapper.selectList(Wrappers.<Post>lambdaQuery()
                             .eq(Post::getStatus, "published").eq(Post::getVisibility, "public")
                             .le(Post::getPublishedAt, Instant.now()).in(!slugs.isEmpty(), Post::getSlug, slugs))
-                    .stream().map(Post::getSlug).toList();
-            config.put("featuredPostSlugs", published);
+                    .stream().map(Post::getSlug).collect(java.util.stream.Collectors.toSet());
+            config.put("featuredPostSlugs", slugs.stream().filter(String.class::isInstance).map(String.class::cast)
+                    .filter(published::contains).distinct().toList());
         }
         return config;
     }
@@ -87,15 +88,15 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
     @Transactional
     public Map<String, Object> update(Map<String, Object> request) {
         if (request == null) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SITE_SETTINGS", "站点配置不能为空");
-        validateMediaReferences(request, "gallery", "mediaId");
-        validateMediaReferences(request, "heroCharacters", "imageMediaId");
-        validateList(request, "socialLinks", Set.of("qq", "wechat", "bilibili", "x", "github", "facebook", "email", "other"));
-        validateList(request, "gallery", null);
-        validateList(request, "heroCharacters", null);
-        validateList(request, "footerLinks", null);
+        Map<String, Object> payload = new LinkedHashMap<>(request);
+        payload.remove("heroCharacters");
+        validateMediaReferences(payload, "gallery", "mediaId");
+        validateList(payload, "socialLinks", Set.of("qq", "wechat", "bilibili", "x", "github", "facebook", "email", "other"));
+        validateList(payload, "gallery", null);
+        validateList(payload, "footerLinks", null);
         try {
             SiteSettings settings = mapper.selectById(1);
-            settings.setPayload(objectMapper.writeValueAsString(request));
+            settings.setPayload(objectMapper.writeValueAsString(payload));
             settings.setUpdatedAt(Instant.now());
             mapper.updateById(settings);
             return read();
