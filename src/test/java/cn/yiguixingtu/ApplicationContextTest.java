@@ -319,6 +319,37 @@ class ApplicationContextTest {
                 HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.total"));
 
+        ResponseEntity<String> pendingComment = restTemplate.exchange("/api/posts/" + publishedSlug + "/comments",
+                HttpMethod.POST, new HttpEntity<>("{\"name\":\"访客\",\"body\":\"等待审核的评论\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.ACCEPTED, pendingComment.getStatusCode());
+        long commentId = ((Number) com.jayway.jsonpath.JsonPath.read(pendingComment.getBody(), "$.data.id")).longValue();
+        ResponseEntity<String> hiddenComments = restTemplate.getForEntity(
+                "/api/posts/" + publishedSlug + "/comments", String.class);
+        assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(hiddenComments.getBody(), "$.data.total"));
+        ResponseEntity<String> commentQueue = restTemplate.exchange("/api/admin/comments?page=1&size=20&status=pending",
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(commentQueue.getBody(), "$.data.total"));
+        ResponseEntity<String> approved = restTemplate.exchange("/api/admin/comments/" + commentId + "/status",
+                HttpMethod.PATCH, new HttpEntity<>("{\"status\":\"approved\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, approved.getStatusCode());
+        ResponseEntity<String> visibleComments = restTemplate.getForEntity(
+                "/api/posts/" + publishedSlug + "/comments", String.class);
+        assertEquals("等待审核的评论", com.jayway.jsonpath.JsonPath.read(visibleComments.getBody(), "$.data.items[0].body"));
+
+        ResponseEntity<String> guestbook = restTemplate.exchange("/api/messages", HttpMethod.POST,
+                new HttpEntity<>("{\"source\":\"guestbook\",\"name\":\"访客甲\",\"subject\":\"首页留言\",\"body\":\"你好\"}", adminHeaders), String.class);
+        ResponseEntity<String> contact = restTemplate.exchange("/api/messages", HttpMethod.POST,
+                new HttpEntity<>("{\"source\":\"contact\",\"name\":\"访客乙\",\"subject\":\"联系主题\",\"body\":\"联系内容\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.ACCEPTED, guestbook.getStatusCode());
+        assertEquals(HttpStatus.ACCEPTED, contact.getStatusCode());
+        ResponseEntity<String> contactMessages = restTemplate.exchange("/api/admin/messages?page=1&size=20&source=contact&status=new",
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(contactMessages.getBody(), "$.data.total"));
+        long messageId = ((Number) com.jayway.jsonpath.JsonPath.read(contactMessages.getBody(), "$.data.items[0].id")).longValue();
+        ResponseEntity<String> updatedMessage = restTemplate.exchange("/api/admin/messages/" + messageId,
+                HttpMethod.PATCH, new HttpEntity<>("{\"status\":\"resolved\",\"adminNote\":\"已回复\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, updatedMessage.getStatusCode());
+
         ResponseEntity<String> withdrawn = restTemplate.exchange("/api/admin/posts/" + postId + "/status", HttpMethod.PATCH,
                 new HttpEntity<>("{\"status\":\"draft\"}", adminHeaders), String.class);
         assertEquals(HttpStatus.OK, withdrawn.getStatusCode());
