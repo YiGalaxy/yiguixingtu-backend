@@ -84,4 +84,4 @@
 - 数据：Flyway V6 为 `tag` 增加 description（默认空字符串）、sort_order（默认 0）、enabled（默认 true），既有标签安全回填为启用状态。
 - 行为：后台标签新增/更新/查询持久化完整字段并按 sortOrder、id 排序；公开文章列表和详情只返回已启用标签，显示标签也按 sortOrder、id 排列；后台文章仍保留已禁用关联供编辑。
 - 验证：`mvn -B -ntp clean verify` 通过（9 项测试），覆盖字段读写、默认值、标签排序、禁用标签公开过滤及后台保留；Docker Compose 重建后 backend healthy，真实 MySQL 成功应用 V6。
-- 提交：待提交 `feat(标签): 补齐标签描述排序与启用管理`。
+- 提交：`fb83531c914de136bac02cc8c1c7a755c2e91cca` `feat(标签): 补齐标签描述排序与启用管理`。
