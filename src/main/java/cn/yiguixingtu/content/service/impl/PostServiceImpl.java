@@ -295,8 +295,8 @@ public class PostServiceImpl implements PostService {
 
         Map<Long, PostRelations> result = new HashMap<>();
         for (Post post : posts) {
-            Category category = categoriesById.get(post.getCategoryId());
-            MediaAsset media = mediaById.get(post.getCoverMediaId());
+            Category category = post.getCategoryId() == null ? null : categoriesById.get(post.getCategoryId());
+            MediaAsset media = post.getCoverMediaId() == null ? null : mediaById.get(post.getCoverMediaId());
             List<Long> associatedTagIds = tagIdsByPost.getOrDefault(post.getId(), List.of());
             List<String> names = associatedTagIds.stream().map(tagsById::get).filter(Objects::nonNull)
                     .map(Tag::getName).toList();

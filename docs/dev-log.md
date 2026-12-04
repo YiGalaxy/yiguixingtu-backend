@@ -73,5 +73,6 @@
 - Mapper 警告：`post_tag` 使用复合主键，MyBatis-Plus `@TableId` 不支持真实复合键。将该 Mapper 改为显式 SQL 方法，保留数据库 `(post_id, tag_id)` 复合主键并消除“找不到主键”误警告。
 - 错误诊断：未处理 API 异常现写入 traceId 和完整异常栈到后端日志，响应仍不泄露内部错误细节。
 - 验证：`mvn -B -ntp clean verify` 通过（9 tests）；随后 `docker compose up -d --build backend nginx` 成功，MySQL 和 Redis healthy，backend healthy。经 Nginx 同源探测：`/v3/api-docs` 200 `application/json`，`/v3/api-docs/swagger-config` 200 `application/json`，`/swagger-ui/index.html` 200 `text/html`，`/swagger-ui.html` 200 `text/html`。
-- 集成故障：管理员创建最小草稿此前返回 500；此提交加入带 traceId 的完整服务端异常日志，现有容器日志未包含之前的失败栈，需要使用持有的管理员会话再次重放以确认根因。
-- Docker Compose `config --quiet`、宿主机 Maven 测试和容器 V1-V5 迁移已通过；PostTag 复合主键启动警告已消失。管理员 bootstrap 未设置时会打印提示日志，这是预期安全行为，不创建默认管理员。
+- 集成故障：最小草稿因 `loadRelations` 在空分类/封面 Map 上用 null ID 查找而触发 NPE；已改为 null ID 不查关系 Map，并加入无分类/封面的文章创建回归测试。服务端未处理异常现保留 traceId 和完整栈日志。
+- 真实同源验收：经 Nginx 完成 CSRF、管理员登录、`/auth/me`、仪表盘、无分类/封面草稿创建、草稿公开详情 404、发布详情 200、归档后 404、测试文章清理。Swagger UI、CSS/JS、`/v3/api-docs/swagger-config` 与 OpenAPI JSON 全部经 Nginx 返回 200 且 Content-Type 正确；Compose 的 backend、MySQL、Redis、Nginx 四个服务均 healthy。
+- Docker Compose `config --quiet`、宿主机全量 `mvn -B -ntp clean verify`（9 tests）和容器 V1-V5 迁移已通过；PostTag 复合主键启动警告已消失。管理员 bootstrap 未设置时会打印提示日志，这是预期安全行为，不创建默认管理员。

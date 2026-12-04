@@ -33,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -295,6 +296,16 @@ class ApplicationContextTest {
         assertEquals(category.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.categoryId")).longValue());
         assertEquals(tag.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tagIds[0]")).longValue());
         assertEquals(mediaId, ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.coverMediaId")).longValue());
+        String minimalPostJson = "{\"title\":\"无关联文章\",\"slug\":\"no-relations-" + System.nanoTime()
+                + "\",\"bodyMarkdown\":\"# 无分类封面\",\"status\":\"draft\",\"visibility\":\"public\",\"tagIds\":[]}";
+        ResponseEntity<String> minimalPost = restTemplate.exchange("/api/admin/posts", HttpMethod.POST,
+                new HttpEntity<>(minimalPostJson, adminHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, minimalPost.getStatusCode(), minimalPost.getBody());
+        assertNull(com.jayway.jsonpath.JsonPath.read(minimalPost.getBody(), "$.data.categoryId"));
+        assertNull(com.jayway.jsonpath.JsonPath.read(minimalPost.getBody(), "$.data.coverMediaId"));
+        long minimalPostId = ((Number) com.jayway.jsonpath.JsonPath.read(minimalPost.getBody(), "$.data.id")).longValue();
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/posts/" + minimalPostId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
         assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity("/api/posts/" + slug, String.class).getStatusCode());
         assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(
                 restTemplate.getForEntity("/api/posts?q=测试摘要", String.class).getBody(), "$.data.total"));
