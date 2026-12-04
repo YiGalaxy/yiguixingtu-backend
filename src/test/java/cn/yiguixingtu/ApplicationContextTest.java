@@ -265,7 +265,7 @@ class ApplicationContextTest {
     }
 
     @Test
-    void postCrudPublicationFiltersPaginationAndRelationConstraints() {
+    void postCrudPublicationFiltersPaginationAndRelationConstraints() throws java.io.IOException {
         ResponseEntity<String> csrfResponse = restTemplate.getForEntity("/api/admin/auth/csrf", String.class);
         String csrfToken = com.jayway.jsonpath.JsonPath.read(csrfResponse.getBody(), "$.data.token");
         String csrfCookie = cookieValue(csrfResponse, "XSRF-TOKEN");
@@ -320,6 +320,12 @@ class ApplicationContextTest {
                 new HttpEntity<>(uploadForm.build(), uploadHeaders), String.class);
         assertEquals(HttpStatus.CREATED, uploadedMedia.getStatusCode());
         long mediaId = ((Number) com.jayway.jsonpath.JsonPath.read(uploadedMedia.getBody(), "$.data.id")).longValue();
+        String uploadedUrl = (String) com.jayway.jsonpath.JsonPath.read(uploadedMedia.getBody(), "$.data.url");
+        java.nio.file.Path storedFile = java.nio.file.Path.of("data/media", uploadedUrl.substring("/media/".length()));
+        if (java.nio.file.Files.getFileAttributeView(storedFile, java.nio.file.attribute.PosixFileAttributeView.class) != null) {
+            assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"),
+                    java.nio.file.Files.getPosixFilePermissions(storedFile));
+        }
 
         String body = "{\"title\":\"星途测试文章\",\"slug\":\"post-test-" + System.nanoTime()
                 + "\",\"excerpt\":\"用于筛选的测试摘要\",\"bodyMarkdown\":\"# 正文\\n\\n内容足够可读\","

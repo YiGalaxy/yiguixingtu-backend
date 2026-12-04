@@ -15,6 +15,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +92,10 @@ public class MediaServiceImpl implements MediaService {
             Path temporary = Files.createTempFile(storageDirectory, ".upload-", ".tmp");
             try {
                 Files.write(temporary, bytes);
+                // Nginx serves this public media volume as a different, read-only user.
+                if (Files.getFileAttributeView(temporary, PosixFileAttributeView.class) != null) {
+                    Files.setPosixFilePermissions(temporary, PosixFilePermissions.fromString("rw-r--r--"));
+                }
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
             } finally {
                 Files.deleteIfExists(temporary);

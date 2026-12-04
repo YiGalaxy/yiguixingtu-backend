@@ -5,6 +5,7 @@ logs/
 .env.*
 !.env.example
 uploads/
+data/
 .idea/
 .vscode/
 *.iml
