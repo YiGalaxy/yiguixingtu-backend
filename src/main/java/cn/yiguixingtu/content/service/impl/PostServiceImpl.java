@@ -111,7 +111,7 @@ public class PostServiceImpl implements PostService {
             throw new ApiException(HttpStatus.NOT_FOUND, "POST_NOT_FOUND", "文章不存在");
         }
         PostRelations relations = loadRelations(List.of(post)).get(post.getId());
-        return PostDetailDto.from(post, relations.categoryName(), relations.categorySlug(), relations.tagNames(),
+        return PostDetailDto.from(post, relations.categoryName(), relations.categorySlug(), relations.publicTagNames(),
                 relations.coverUrl(), readMinutes(post.getBodyMarkdown()));
     }
 
@@ -297,20 +297,26 @@ public class PostServiceImpl implements PostService {
         for (Post post : posts) {
             Category category = post.getCategoryId() == null ? null : categoriesById.get(post.getCategoryId());
             MediaAsset media = post.getCoverMediaId() == null ? null : mediaById.get(post.getCoverMediaId());
-            List<Long> associatedTagIds = tagIdsByPost.getOrDefault(post.getId(), List.of());
-            List<String> names = associatedTagIds.stream().map(tagsById::get).filter(Objects::nonNull)
+            List<Tag> associatedTags = tagIdsByPost.getOrDefault(post.getId(), List.of()).stream()
+                    .map(tagsById::get).filter(Objects::nonNull)
+                    .sorted(Comparator.comparing(Tag::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(Tag::getId))
+                    .toList();
+            List<Long> associatedTagIds = associatedTags.stream().map(Tag::getId).toList();
+            List<String> names = associatedTags.stream().map(Tag::getName).toList();
+            List<String> publicNames = associatedTags.stream().filter(tag -> Boolean.TRUE.equals(tag.getEnabled()))
                     .map(Tag::getName).toList();
             result.put(post.getId(), new PostRelations(
                     category == null ? "随笔" : category.getName(),
                     category == null ? null : category.getSlug(),
-                    names, associatedTagIds,
+                    names, publicNames, associatedTagIds,
                     media == null ? "" : "/media/" + media.getStorageKey()));
         }
         return result;
     }
 
     private PublicPostDto publicDto(Post post, PostRelations relations) {
-        return PublicPostDto.from(post, relations.categoryName(), relations.categorySlug(), relations.tagNames(),
+        return PublicPostDto.from(post, relations.categoryName(), relations.categorySlug(), relations.publicTagNames(),
                 relations.coverUrl(), readMinutes(post.getBodyMarkdown()));
     }
 
@@ -382,6 +388,6 @@ public class PostServiceImpl implements PostService {
     }
 
     private record PostRelations(String categoryName, String categorySlug, List<String> tagNames,
-                                 List<Long> tagIds, String coverUrl) {
+                                 List<String> publicTagNames, List<Long> tagIds, String coverUrl) {
     }
 }

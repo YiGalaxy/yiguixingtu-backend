@@ -25,7 +25,7 @@ public class TagServiceImpl implements TagService {
 
     @Override
     public List<TagDto> list() {
-        return mapper.selectList(Wrappers.<Tag>lambdaQuery().orderByAsc(Tag::getName).orderByAsc(Tag::getId))
+        return mapper.selectList(Wrappers.<Tag>lambdaQuery().orderByAsc(Tag::getSortOrder).orderByAsc(Tag::getId))
                 .stream().map(TagDto::from).toList();
     }
 
@@ -38,6 +38,7 @@ public class TagServiceImpl implements TagService {
         Tag tag = new Tag();
         tag.setName(request.name().trim());
         tag.setSlug(slug);
+        applyMetadata(tag, request);
         tag.setCreatedAt(now);
         tag.setUpdatedAt(now);
         mapper.insert(tag);
@@ -52,6 +53,7 @@ public class TagServiceImpl implements TagService {
         ensureSlugAvailable(slug, tagId);
         tag.setName(request.name().trim());
         tag.setSlug(slug);
+        applyMetadata(tag, request);
         tag.setUpdatedAt(Instant.now());
         mapper.updateById(tag);
         return TagDto.from(tag);
@@ -92,4 +94,11 @@ public class TagServiceImpl implements TagService {
         }
         return normalized.toLowerCase(java.util.Locale.ROOT);
     }
+
+    private void applyMetadata(Tag tag, TagWrite request) {
+        tag.setDescription(request.description() == null ? "" : request.description().trim());
+        tag.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
+        tag.setEnabled(request.enabled() == null || request.enabled());
+    }
+
 }

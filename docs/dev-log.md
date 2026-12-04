@@ -77,3 +77,11 @@
 - 集成故障：最小草稿因 `loadRelations` 在空分类/封面 Map 上用 null ID 查找而触发 NPE；已改为 null ID 不查关系 Map，并加入无分类/封面的文章创建回归测试。服务端未处理异常现保留 traceId 和完整栈日志。
 - 真实同源验收：经 Nginx 完成 CSRF、管理员登录、`/auth/me`、仪表盘、无分类/封面草稿创建、草稿公开详情 404、发布详情 200、归档后 404、测试文章清理。Swagger UI、CSS/JS、`/v3/api-docs/swagger-config` 与 OpenAPI JSON 全部经 Nginx 返回 200 且 Content-Type 正确；Compose 的 backend、MySQL、Redis、Nginx 四个服务均 healthy。
 - Docker Compose `config --quiet`、宿主机全量 `mvn -B -ntp clean verify`（9 tests）和容器 V1-V5 迁移已通过；PostTag 复合主键启动警告已消失。管理员 bootstrap 未设置时会打印提示日志，这是预期安全行为，不创建默认管理员。
+
+## 2026-12-04：标签管理字段补齐
+
+- 契约：前端契约提交 `6ce2d3a8181d8e666da6a2cdcc38297397393a92` 增加 Tag DTO/Write 的 `description`、`sortOrder`、`enabled`。后端同步副本后 SHA-256 与前端一致：`688005844E275FA7C9C8BD570CE6B853708799E2F15CB36D014F06F796369E03`。
+- 数据：Flyway V6 为 `tag` 增加 description（默认空字符串）、sort_order（默认 0）、enabled（默认 true），既有标签安全回填为启用状态。
+- 行为：后台标签新增/更新/查询持久化完整字段并按 sortOrder、id 排序；公开文章列表和详情只返回已启用标签，显示标签也按 sortOrder、id 排列；后台文章仍保留已禁用关联供编辑。
+- 验证：`mvn -B -ntp clean verify` 通过（9 项测试），覆盖字段读写、默认值、标签排序、禁用标签公开过滤及后台保留；Docker Compose 重建后 backend healthy，真实 MySQL 成功应用 V6。
+- 提交：待提交 `feat(标签): 补齐标签描述排序与启用管理`。

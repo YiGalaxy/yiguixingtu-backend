@@ -221,19 +221,44 @@ class ApplicationContextTest {
         assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data[0].slug"));
 
         ResponseEntity<String> createdTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
-                new HttpEntity<>("{\"name\":\"杭州\",\"slug\":\"hangzhou\"}", adminHeaders), String.class);
+                new HttpEntity<>("{\"name\":\"杭州\",\"slug\":\"hangzhou\",\"description\":\"城市漫游记录\",\"sortOrder\":2,\"enabled\":false}", adminHeaders), String.class);
         assertEquals(HttpStatus.CREATED, createdTag.getStatusCode());
+        assertEquals("城市漫游记录", com.jayway.jsonpath.JsonPath.read(createdTag.getBody(), "$.data.description"));
+        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(createdTag.getBody(), "$.data.sortOrder"));
+        assertEquals(false, com.jayway.jsonpath.JsonPath.read(createdTag.getBody(), "$.data.enabled"));
         ResponseEntity<String> duplicateTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
                 new HttpEntity<>("{\"name\":\"另一个杭州\",\"slug\":\"hangzhou\"}", adminHeaders), String.class);
         assertEquals(HttpStatus.CONFLICT, duplicateTag.getStatusCode());
         Number tagIdValue = com.jayway.jsonpath.JsonPath.read(createdTag.getBody(), "$.data.id");
         long tagId = tagIdValue.longValue();
+        ResponseEntity<String> earlierTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"较早标签\",\"slug\":\"earlier-tag\",\"sortOrder\":1,\"enabled\":true}", adminHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, earlierTag.getStatusCode());
+        long earlierTagId = ((Number) com.jayway.jsonpath.JsonPath.read(earlierTag.getBody(), "$.data.id")).longValue();
+        ResponseEntity<String> adminTags = restTemplate.exchange("/api/admin/tags", HttpMethod.GET,
+                new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(earlierTagId, ((Number) com.jayway.jsonpath.JsonPath.read(adminTags.getBody(), "$.data[0].id")).longValue());
+        assertEquals(tagId, ((Number) com.jayway.jsonpath.JsonPath.read(adminTags.getBody(), "$.data[1].id")).longValue());
+        ResponseEntity<String> defaultTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"默认标签\",\"slug\":\"default-tag\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, defaultTag.getStatusCode());
+        assertEquals("", com.jayway.jsonpath.JsonPath.read(defaultTag.getBody(), "$.data.description"));
+        assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(defaultTag.getBody(), "$.data.sortOrder"));
+        assertEquals(true, com.jayway.jsonpath.JsonPath.read(defaultTag.getBody(), "$.data.enabled"));
         ResponseEntity<String> updatedTag = restTemplate.exchange("/api/admin/tags/" + tagId, HttpMethod.PUT,
-                new HttpEntity<>("{\"name\":\"杭州周末\",\"slug\":\"hangzhou-weekend\"}", adminHeaders), String.class);
+                new HttpEntity<>("{\"name\":\"杭州周末\",\"slug\":\"hangzhou-weekend\",\"description\":\"周末城市漫步\",\"sortOrder\":0,\"enabled\":true}", adminHeaders), String.class);
         assertEquals("杭州周末", com.jayway.jsonpath.JsonPath.read(updatedTag.getBody(), "$.data.name"));
+        assertEquals("周末城市漫步", com.jayway.jsonpath.JsonPath.read(updatedTag.getBody(), "$.data.description"));
+        assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(updatedTag.getBody(), "$.data.sortOrder"));
+        assertEquals(true, com.jayway.jsonpath.JsonPath.read(updatedTag.getBody(), "$.data.enabled"));
         ResponseEntity<String> deletedTag = restTemplate.exchange("/api/admin/tags/" + tagId, HttpMethod.DELETE,
                 new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.OK, deletedTag.getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + earlierTagId, HttpMethod.DELETE,
+                new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        long defaultTagId = ((Number) com.jayway.jsonpath.JsonPath.read(defaultTag.getBody(), "$.data.id")).longValue();
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + defaultTagId, HttpMethod.DELETE,
+                new HttpEntity<>(adminHeaders), String.class).getStatusCode());
         ResponseEntity<String> deletedCategory = restTemplate.exchange("/api/admin/categories/" + categoryId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.OK, deletedCategory.getStatusCode());
@@ -266,9 +291,21 @@ class ApplicationContextTest {
         Tag tag = new Tag();
         tag.setName("文章测试标签");
         tag.setSlug("post-tag-" + System.nanoTime());
+        tag.setDescription("仅后台使用的标签");
+        tag.setSortOrder(5);
+        tag.setEnabled(false);
         tag.setCreatedAt(java.time.Instant.now());
         tag.setUpdatedAt(java.time.Instant.now());
         tagMapper.insert(tag);
+        Tag publicTag = new Tag();
+        publicTag.setName("公开优先标签");
+        publicTag.setSlug("public-post-tag-" + System.nanoTime());
+        publicTag.setDescription("公开标签");
+        publicTag.setSortOrder(1);
+        publicTag.setEnabled(true);
+        publicTag.setCreatedAt(java.time.Instant.now());
+        publicTag.setUpdatedAt(java.time.Instant.now());
+        tagMapper.insert(publicTag);
         byte[] png = java.util.Base64.getDecoder().decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ioAAAAASUVORK5CYII=");
         MultipartBodyBuilder uploadForm = new MultipartBodyBuilder();
@@ -287,14 +324,16 @@ class ApplicationContextTest {
         String body = "{\"title\":\"星途测试文章\",\"slug\":\"post-test-" + System.nanoTime()
                 + "\",\"excerpt\":\"用于筛选的测试摘要\",\"bodyMarkdown\":\"# 正文\\n\\n内容足够可读\","
                 + "\"status\":\"draft\",\"visibility\":\"public\",\"categoryId\":" + category.getId()
-                + ",\"tagIds\":[" + tag.getId() + "],\"coverMediaId\":" + mediaId + "}";
+                + ",\"tagIds\":[" + tag.getId() + "," + publicTag.getId() + "],\"coverMediaId\":" + mediaId + "}";
         ResponseEntity<String> created = restTemplate.exchange("/api/admin/posts", HttpMethod.POST,
                 new HttpEntity<>(body, adminHeaders), String.class);
         assertEquals(HttpStatus.CREATED, created.getStatusCode());
         long postId = ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.id")).longValue();
         String slug = com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.slug");
         assertEquals(category.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.categoryId")).longValue());
-        assertEquals(tag.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tagIds[0]")).longValue());
+        assertEquals(publicTag.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tagIds[0]")).longValue());
+        assertEquals(tag.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tagIds[1]")).longValue());
+        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tags.length()"));
         assertEquals(mediaId, ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.coverMediaId")).longValue());
         String minimalPostJson = "{\"title\":\"无关联文章\",\"slug\":\"no-relations-" + System.nanoTime()
                 + "\",\"bodyMarkdown\":\"# 无分类封面\",\"status\":\"draft\",\"visibility\":\"public\",\"tagIds\":[]}";
@@ -316,6 +355,9 @@ class ApplicationContextTest {
         ResponseEntity<String> tagInUse = restTemplate.exchange("/api/admin/tags/" + tag.getId(),
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.CONFLICT, tagInUse.getStatusCode());
+        ResponseEntity<String> publicTagInUse = restTemplate.exchange("/api/admin/tags/" + publicTag.getId(),
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, publicTagInUse.getStatusCode());
         ResponseEntity<String> mediaInUse = restTemplate.exchange("/api/admin/media/" + mediaId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.CONFLICT, mediaInUse.getStatusCode());
@@ -331,7 +373,11 @@ class ApplicationContextTest {
                 "/api/posts?page=1&size=1&category=" + category.getSlug() + "&q=更新后的&duration=all", String.class);
         assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.total"));
         assertEquals(publishedSlug, com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.items[0].slug"));
-        assertEquals(HttpStatus.OK, restTemplate.getForEntity("/api/posts/" + publishedSlug, String.class).getStatusCode());
+        assertEquals("公开优先标签", com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.items[0].tags[0]"));
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.items[0].tags.length()"));
+        ResponseEntity<String> publicDetail = restTemplate.getForEntity("/api/posts/" + publishedSlug, String.class);
+        assertEquals(HttpStatus.OK, publicDetail.getStatusCode());
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicDetail.getBody(), "$.data.tags.length()"));
         ResponseEntity<String> adminList = restTemplate.exchange("/api/admin/posts?page=1&size=1&status=published",
                 HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.total"));
@@ -401,6 +447,8 @@ class ApplicationContextTest {
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/categories/" + category.getId(),
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + tag.getId(),
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + publicTag.getId(),
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
         ResponseEntity<String> mediaList = restTemplate.exchange("/api/admin/media?page=1&size=10&q=cover.png",
                 HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);

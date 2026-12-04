@@ -812,17 +812,23 @@ components:
         enabled: { type: boolean, default: true }
     Tag:
       type: object
-      required: [id, name, slug]
+      required: [id, name, slug, description, sortOrder, enabled]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         slug: { type: string }
+        description: { type: string, maxLength: 500 }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
     TagWrite:
       type: object
       required: [name, slug]
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
         slug: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        sortOrder: { type: integer, default: 0 }
+        enabled: { type: boolean, default: true }
     PublicComment:
       type: object
       required: [id, postSlug, name, body, createdAt]
