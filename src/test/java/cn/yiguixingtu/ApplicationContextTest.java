@@ -319,8 +319,11 @@ class ApplicationContextTest {
                 HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.total"));
 
+        HttpHeaders publicWriteHeaders = jsonHeaders();
+        publicWriteHeaders.set("Cookie", csrfCookie);
+        publicWriteHeaders.set("X-XSRF-TOKEN", csrfToken);
         ResponseEntity<String> pendingComment = restTemplate.exchange("/api/posts/" + publishedSlug + "/comments",
-                HttpMethod.POST, new HttpEntity<>("{\"name\":\"访客\",\"body\":\"等待审核的评论\"}", adminHeaders), String.class);
+                HttpMethod.POST, new HttpEntity<>("{\"name\":\"访客\",\"body\":\"等待审核的评论\"}", publicWriteHeaders), String.class);
         assertEquals(HttpStatus.ACCEPTED, pendingComment.getStatusCode());
         long commentId = ((Number) com.jayway.jsonpath.JsonPath.read(pendingComment.getBody(), "$.data.id")).longValue();
         ResponseEntity<String> hiddenComments = restTemplate.getForEntity(
@@ -337,9 +340,9 @@ class ApplicationContextTest {
         assertEquals("等待审核的评论", com.jayway.jsonpath.JsonPath.read(visibleComments.getBody(), "$.data.items[0].body"));
 
         ResponseEntity<String> guestbook = restTemplate.exchange("/api/messages", HttpMethod.POST,
-                new HttpEntity<>("{\"source\":\"guestbook\",\"name\":\"访客甲\",\"subject\":\"首页留言\",\"body\":\"你好\"}", adminHeaders), String.class);
+                new HttpEntity<>("{\"source\":\"guestbook\",\"name\":\"访客甲\",\"subject\":\"首页留言\",\"body\":\"你好\"}", publicWriteHeaders), String.class);
         ResponseEntity<String> contact = restTemplate.exchange("/api/messages", HttpMethod.POST,
-                new HttpEntity<>("{\"source\":\"contact\",\"name\":\"访客乙\",\"subject\":\"联系主题\",\"body\":\"联系内容\"}", adminHeaders), String.class);
+                new HttpEntity<>("{\"source\":\"contact\",\"name\":\"访客乙\",\"subject\":\"联系主题\",\"body\":\"联系内容\"}", publicWriteHeaders), String.class);
         assertEquals(HttpStatus.ACCEPTED, guestbook.getStatusCode());
         assertEquals(HttpStatus.ACCEPTED, contact.getStatusCode());
         ResponseEntity<String> contactMessages = restTemplate.exchange("/api/admin/messages?page=1&size=20&source=contact&status=new",
