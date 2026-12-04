@@ -39,7 +39,7 @@ public class SecurityConfig {
                                         "FORBIDDEN", "没有权限执行此操作")))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs").permitAll()
                         .requestMatchers("/api/admin/auth/csrf", "/api/admin/auth/login").permitAll()
                         .requestMatchers("/api/admin/**").authenticated()
                         .requestMatchers("/api/site", "/api/categories", "/api/posts", "/api/posts/**").permitAll()

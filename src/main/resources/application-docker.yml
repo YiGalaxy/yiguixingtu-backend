@@ -1,6 +1,12 @@
 server:
   forward-headers-strategy: framework
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 management:
   health:
     redis:

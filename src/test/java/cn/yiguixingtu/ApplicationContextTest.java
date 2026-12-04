@@ -82,6 +82,12 @@ class ApplicationContextTest {
         assertTrue(com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.openapi").toString().startsWith("3."));
         assertEquals("getCsrfToken",
                 com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.paths['/api/admin/auth/csrf'].get.operationId"));
+        ResponseEntity<String> swaggerUi = restTemplate.getForEntity("/swagger-ui/index.html", String.class);
+        assertEquals(HttpStatus.OK, swaggerUi.getStatusCode());
+        assertTrue(swaggerUi.getHeaders().getContentType().toString().contains("text/html"));
+        ResponseEntity<String> swaggerConfig = restTemplate.getForEntity("/v3/api-docs/swagger-config", String.class);
+        assertEquals(HttpStatus.OK, swaggerConfig.getStatusCode());
+        assertTrue(swaggerConfig.getHeaders().getContentType().toString().contains("json"));
     }
 
     @Test

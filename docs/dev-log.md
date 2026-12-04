@@ -63,4 +63,15 @@
 - 验证：`mvn -B -ntp clean verify` 通过（9 项测试）；覆盖仪表盘真实计数、配置写入和公开端过滤禁用项、媒体被图库引用时拒绝删除以及清除引用后删除成功。H2/MySQL mode 完成 Flyway V1-V5 测试；生产 MySQL/Redis 运行待 Compose 实测。
 - 提交：`6feee5d316108fcf58a97446b50361983e654edd` `feat(站点): 增加站点配置和仪表盘统计`。
 - Docker：因容器内 Maven 仓库访问慢，Dockerfile 改为仅用 JRE 运行宿主机预构建 JAR；`.dockerignore` 只允许该 JAR 进入构建上下文。Compose 前先执行 `mvn -B -ntp clean package -DskipTests`。`docker compose --env-file .env.example config --quiet` 通过；容器镜像拉取及服务启动、MySQL/Redis 健康检查仍待集成环境运行验证。
-- 下一步：补齐 API 文档核对、前后端联调与真实 MySQL/Redis/Compose 验收。
+- OpenAPI：后端 `docs/api/openapi.yaml` 与前端 `D:/Project/yiguixingtu-frontend/docs/api/openapi.yaml` SHA-256 均为 `2DA3BD8340E5B6242C420C4FA3CA755D25C3AF40F2BBB6B8B4459D025FB55EBA`。
+- 后续提交：部署文档与 Docker 忽略规则 `1e9d1bf5f433602a22c3acec4f2707f5c7609352`；匿名访客提交测试 `ec6f84926ca15ebdd32d8144b73b0fd32412eed8`。
+- 下一步：完善 Swagger 同源访问、集成错误诊断并完成运行验收。
+
+## 2026-12-04：Swagger 部署代理与集成问题诊断
+
+- Swagger：docker profile 显式启用 Springdoc API 文档和 UI；Nginx 将 `/swagger-ui.html`、`/swagger-ui/`、`/v3/api-docs`、`/v3/api-docs/` 代理到后端；Spring Security 公开文档和 UI 路由。
+- Mapper 警告：`post_tag` 使用复合主键，MyBatis-Plus `@TableId` 不支持真实复合键。将该 Mapper 改为显式 SQL 方法，保留数据库 `(post_id, tag_id)` 复合主键并消除“找不到主键”误警告。
+- 错误诊断：未处理 API 异常现写入 traceId 和完整异常栈到后端日志，响应仍不泄露内部错误细节。
+- 验证：`mvn -B -ntp clean verify` 通过（9 tests）；随后 `docker compose up -d --build backend nginx` 成功，MySQL 和 Redis healthy，backend healthy。经 Nginx 同源探测：`/v3/api-docs` 200 `application/json`，`/v3/api-docs/swagger-config` 200 `application/json`，`/swagger-ui/index.html` 200 `text/html`，`/swagger-ui.html` 200 `text/html`。
+- 集成故障：管理员创建最小草稿此前返回 500；此提交加入带 traceId 的完整服务端异常日志，现有容器日志未包含之前的失败栈，需要使用持有的管理员会话再次重放以确认根因。
+- Docker Compose `config --quiet`、宿主机 Maven 测试和容器 V1-V5 迁移已通过；PostTag 复合主键启动警告已消失。管理员 bootstrap 未设置时会打印提示日志，这是预期安全行为，不创建默认管理员。

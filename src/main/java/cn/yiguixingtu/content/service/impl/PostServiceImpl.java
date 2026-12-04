@@ -244,13 +244,13 @@ public class PostServiceImpl implements PostService {
     }
 
     private void replaceTags(long postId, List<Long> tagIds) {
-        postTagMapper.delete(Wrappers.<PostTag>lambdaQuery().eq(PostTag::getPostId, postId));
+        postTagMapper.deleteByPostId(postId);
         if (tagIds == null || tagIds.isEmpty()) return;
         for (Long tagId : tagIds) {
             PostTag relation = new PostTag();
             relation.setPostId(postId);
             relation.setTagId(tagId);
-            postTagMapper.insert(relation);
+            postTagMapper.insertRelation(relation);
         }
     }
 
@@ -280,7 +280,7 @@ public class PostServiceImpl implements PostService {
     private Map<Long, PostRelations> loadRelations(List<Post> posts) {
         if (posts.isEmpty()) return Map.of();
         List<Long> postIds = posts.stream().map(Post::getId).toList();
-        List<PostTag> postTags = postTagMapper.selectList(Wrappers.<PostTag>lambdaQuery().in(PostTag::getPostId, postIds));
+        List<PostTag> postTags = postTagMapper.selectByPostIds(postIds);
         Set<Long> tagIds = postTags.stream().map(PostTag::getTagId).collect(Collectors.toSet());
         Map<Long, Tag> tagsById = tagIds.isEmpty() ? Map.of()
                 : tagMapper.selectBatchIds(tagIds).stream().collect(Collectors.toMap(Tag::getId, Function.identity()));
