@@ -78,6 +78,14 @@
 - 真实同源验收：经 Nginx 完成 CSRF、管理员登录、`/auth/me`、仪表盘、无分类/封面草稿创建、草稿公开详情 404、发布详情 200、归档后 404、测试文章清理。Swagger UI、CSS/JS、`/v3/api-docs/swagger-config` 与 OpenAPI JSON 全部经 Nginx 返回 200 且 Content-Type 正确；Compose 的 backend、MySQL、Redis、Nginx 四个服务均 healthy。
 - Docker Compose `config --quiet`、宿主机全量 `mvn -B -ntp clean verify`（9 tests）和容器 V1-V5 迁移已通过；PostTag 复合主键启动警告已消失。管理员 bootstrap 未设置时会打印提示日志，这是预期安全行为，不创建默认管理员。
 
+## 2026-12-05：图片访问权限与站点链接验证
+
+- 媒体文件权限：POSIX 环境下，上传原子移动前设置为 `rw-r--r--`，确保 Nginx 的只读媒体卷可提供图片，同时应用用户仍是唯一写入者；非 POSIX 文件系统跳过 POSIX 属性操作。
+- 站点链接契约：允许 `facebook` 社交平台；`/api/admin/site-settings` 会为图库和首页角色图片补充媒体访问 URL，便于独立管理端选择器预览。
+- 验证：`mvn -B -ntp clean verify` 9 项测试全通过；H2 校验新上传文件权限断言和后台图库 GET URL。Docker Compose 实测图片上传后 Nginx `/media/` 返回 200；Facebook 链接公开过滤和图库访问 URL 均通过。
+- 功能提交：图片权限与回归断言 `049bd91267d9b79381c10cdd3eb1231483876c8c`；后台媒体 URL、Facebook 平台与契约测试 `466a80449d03b389b86497246e4b2fbfcc3a0669`。
+- 前端对应提交：社交链接 `a1f6f7e6dcc3df22fddb79d2dbc245d3f51771ad`；图片墙 `1f1c026e56e0970676ebcbfd56e8fe3f380f7c17`；编辑器 `2985fe69f402114b74b3cf4af9c19a804f3e47cb`；动画 `5e2f35d79b29e51757985fd7c14b0c2ba2efcfe8`。两端 OpenAPI SHA-256：`BF130546E5512E4591A179BC8AF8E44C5AEB9150CFFDDE4C1F9A78815AFA285D`。
+
 ## 2026-12-04：标签管理字段补齐
 
 - 契约：前端契约提交 `6ce2d3a8181d8e666da6a2cdcc38297397393a92` 增加 Tag DTO/Write 的 `description`、`sortOrder`、`enabled`。后端同步副本后 SHA-256 与前端一致：`688005844E275FA7C9C8BD570CE6B853708799E2F15CB36D014F06F796369E03`。
