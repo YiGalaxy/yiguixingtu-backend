@@ -63,6 +63,7 @@
 - 验证：`mvn -B -ntp clean verify` 通过（9 项测试）；覆盖仪表盘真实计数、配置写入和公开端过滤禁用项、媒体被图库引用时拒绝删除以及清除引用后删除成功。H2/MySQL mode 完成 Flyway V1-V5 测试；生产 MySQL/Redis 运行待 Compose 实测。
 - 提交：`6feee5d316108fcf58a97446b50361983e654edd` `feat(站点): 增加站点配置和仪表盘统计`。
 - Docker：因容器内 Maven 仓库访问慢，Dockerfile 改为仅用 JRE 运行宿主机预构建 JAR；`.dockerignore` 只允许该 JAR 进入构建上下文。Compose 前先执行 `mvn -B -ntp clean package -DskipTests`。`docker compose --env-file .env.example config --quiet` 通过；容器镜像拉取及服务启动、MySQL/Redis 健康检查仍待集成环境运行验证。
+- 后续提交：`1e9d1bf5f433602a22c3acec4f2707f5c7609352` 部署文档/构建上下文，`ec6f84926ca15ebdd32d8144b73b0fd32412eed8` 匿名访客测试，`7e955c2f8e94d5c661c1e5c87f58e19659093457` Swagger 代理及复合主键 Mapper 修复，`f0409cae229799d284a8557d0eb7dd5042a224c1` 空分类/封面草稿修复与真实同源验收。
 - OpenAPI：后端 `docs/api/openapi.yaml` 与前端 `D:/Project/yiguixingtu-frontend/docs/api/openapi.yaml` SHA-256 均为 `2DA3BD8340E5B6242C420C4FA3CA755D25C3AF40F2BBB6B8B4459D025FB55EBA`。
 - 后续提交：部署文档与 Docker 忽略规则 `1e9d1bf5f433602a22c3acec4f2707f5c7609352`；匿名访客提交测试 `ec6f84926ca15ebdd32d8144b73b0fd32412eed8`。
 - 下一步：完善 Swagger 同源访问、集成错误诊断并完成运行验收。
