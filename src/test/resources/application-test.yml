@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:yiguixingtu_test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  flyway:
+    enabled: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      connect-timeout: 100ms
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  health:
+    redis:
+      enabled: false
