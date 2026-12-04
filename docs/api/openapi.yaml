@@ -756,6 +756,9 @@ components:
             status: { type: string, enum: [draft, published, archived] }
             visibility: { type: string, enum: [public, private] }
             featuredOrder: { type: [integer, 'null'] }
+            categoryId: { type: [integer, 'null'], format: int64 }
+            tagIds: { type: array, items: { type: integer, format: int64 } }
+            coverMediaId: { type: [integer, 'null'], format: int64 }
             updatedAt: { type: string, format: date-time }
     AdminPostSummary:
       type: object
