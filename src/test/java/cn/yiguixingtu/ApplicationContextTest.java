@@ -1,31 +1,157 @@
 package cn.yiguixingtu;
 
+import cn.yiguixingtu.auth.mapper.AdminUserMapper;
+import cn.yiguixingtu.auth.service.AdminBootstrapRunner;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.session.MapSessionRepository;
+import org.springframework.session.Session;
 import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest(properties = {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "springdoc.api-docs.enabled=true",
-        "springdoc.swagger-ui.enabled=true"
+        "springdoc.swagger-ui.enabled=true",
+        "ADMIN_BOOTSTRAP_USERNAME=testadmin",
+        "ADMIN_BOOTSTRAP_PASSWORD=Test-only-Admin-Password-7f2a",
+        "ADMIN_BOOTSTRAP_DISPLAY_NAME=测试管理员"
 })
-@AutoConfigureMockMvc
+@AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
+@Import(ApplicationContextTest.TestSessionConfiguration.class)
 class ApplicationContextTest {
 
     @Autowired
-    private MockMvc mockMvc;
+    private TestRestTemplate restTemplate;
 
-    @Test
-    void applicationContextStarts() {
+    @Autowired
+    private Environment environment;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestSessionConfiguration {
+
+        @Bean
+        MapSessionRepository testSessionRepository() {
+            return new MapSessionRepository(new ConcurrentHashMap<String, Session>());
+        }
     }
 
     @Test
-    void openApiDocumentIsAvailableWhenEnabled() throws Exception {
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/v3/api-docs"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.openapi").exists());
+    void applicationContextStarts() {
+        assertNotNull(environment.getProperty("spring.application.name"));
+    }
+
+    @Test
+    void openApiDocumentIsAvailableWhenEnabled() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/v3/api-docs", String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.openapi").toString().startsWith("3."));
+        assertEquals("getCsrfToken",
+                com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.paths['/api/admin/auth/csrf'].get.operationId"));
+    }
+
+    @Test
+    void csrfBootstrapReturnsReadableCookieAndHeaderToken() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/api/admin/auth/csrf", String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("X-XSRF-TOKEN",
+                com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.data.headerName"));
+        assertNotNull(com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.data.token"));
+        assertNotNull(cookieValue(response, "XSRF-TOKEN"));
+    }
+
+    @Test
+    void loginRequiresCsrfAndCreatesConfiguredHttpOnlySessionCookie() {
+        ResponseEntity<String> csrfResponse = restTemplate.getForEntity("/api/admin/auth/csrf", String.class);
+        String csrfToken = com.jayway.jsonpath.JsonPath.read(csrfResponse.getBody(), "$.data.token");
+        String csrfCookie = cookieValue(csrfResponse, "XSRF-TOKEN");
+        String requestBody = "{\"username\":\"testadmin\",\"password\":\"Test-only-Admin-Password-7f2a\"}";
+
+        HttpHeaders missingCsrfHeaders = new HttpHeaders();
+        missingCsrfHeaders.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> missingCsrf = restTemplate.exchange("/api/admin/auth/login", HttpMethod.POST,
+                new HttpEntity<>(requestBody, missingCsrfHeaders), String.class);
+        assertEquals(HttpStatus.FORBIDDEN, missingCsrf.getStatusCode());
+
+        HttpHeaders loginHeaders = new HttpHeaders();
+        loginHeaders.setContentType(MediaType.APPLICATION_JSON);
+        loginHeaders.set("Cookie", csrfCookie);
+        loginHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> login = restTemplate.exchange("/api/admin/auth/login", HttpMethod.POST,
+                new HttpEntity<>(requestBody, loginHeaders), String.class);
+        assertEquals(HttpStatus.OK, login.getStatusCode());
+        assertEquals("testadmin", com.jayway.jsonpath.JsonPath.read(login.getBody(), "$.data.username"));
+        String sessionCookie = cookieValue(login, "YIGUI_SESSION");
+        assertNotNull(sessionCookie);
+        assertTrue(login.getHeaders().get(HttpHeaders.SET_COOKIE).stream()
+                .anyMatch(header -> header.startsWith("YIGUI_SESSION=") && header.contains("HttpOnly")));
+
+        HttpHeaders currentHeaders = new HttpHeaders();
+        currentHeaders.set("Cookie", sessionCookie);
+        ResponseEntity<String> current = restTemplate.exchange("/api/admin/auth/me", HttpMethod.GET,
+                new HttpEntity<>(currentHeaders), String.class);
+        assertEquals(HttpStatus.OK, current.getStatusCode());
+        assertEquals("测试管理员", com.jayway.jsonpath.JsonPath.read(current.getBody(), "$.data.displayName"));
+    }
+
+    @Test
+    void invalidCredentialsAreRejected() {
+        ResponseEntity<String> csrfResponse = restTemplate.getForEntity("/api/admin/auth/csrf", String.class);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Cookie", cookieValue(csrfResponse, "XSRF-TOKEN"));
+        headers.set("X-XSRF-TOKEN", com.jayway.jsonpath.JsonPath.read(csrfResponse.getBody(), "$.data.token"));
+        ResponseEntity<String> response = restTemplate.exchange("/api/admin/auth/login", HttpMethod.POST,
+                new HttpEntity<>("{\"username\":\"testadmin\",\"password\":\"wrong-password\"}", headers),
+                String.class);
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("UNAUTHORIZED", com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.code"));
+    }
+
+    @Test
+    void protectedRouteRejectsAnonymousRequestWithJsonError() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/api/admin/auth/me", String.class);
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("UNAUTHORIZED", com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.code"));
+        assertNotNull(com.jayway.jsonpath.JsonPath.read(response.getBody(), "$.traceId"));
+    }
+
+    @Test
+    void missingBootstrapCredentialsDoNotCreateAnAdministrator() {
+        AdminUserMapper mapper = mock(AdminUserMapper.class);
+        AdminBootstrapRunner runner = new AdminBootstrapRunner(
+                new MockEnvironment(), mapper, new BCryptPasswordEncoder());
+        runner.run(mock(ApplicationArguments.class));
+        verifyNoInteractions(mapper);
+    }
+
+    private String cookieValue(ResponseEntity<?> response, String name) {
+        return response.getHeaders().getOrEmpty(HttpHeaders.SET_COOKIE).stream()
+                .filter(value -> value.startsWith(name + "="))
+                .map(value -> value.substring(0, value.indexOf(';')))
+                .findFirst()
+                .orElse(null);
     }
 }

@@ -14,7 +14,7 @@ Spring Boot 4.1.0 / Java 21 backend baseline. This repository is separate from t
 mvn clean verify
 ```
 
-The `test` profile uses H2 only for an application-context smoke test. Runtime and integration data use MySQL; H2 is not the production database.
+The `test` profile uses H2 for deterministic controller/auth smoke tests. Runtime and integration data use MySQL; H2 is not the production database. The `local` profile keeps sessions in memory so backend development can run without Redis. Docker profile sessions are stored in Redis.
 
 ## Local application
 
@@ -35,6 +35,8 @@ docker compose up --build
 ```
 
 The local Nginx entry is `http://localhost:8088`. Compose binds the sibling frontend build output; deploy environments must provide the frontend `dist` directory or adapt the image/build context. Never commit `.env`.
+
+For the first administrator only, set `ADMIN_BOOTSTRAP_USERNAME` and a strong `ADMIN_BOOTSTRAP_PASSWORD` before the first startup. The backend creates an administrator only when the admin table is empty; it stores a BCrypt hash and never logs the password. Remove the one-time bootstrap variables after the first startup. There is no default account or password.
 
 ## Development log
 
