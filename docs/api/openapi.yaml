@@ -1,0 +1,1155 @@
+openapi: 3.1.0
+info:
+  title: 亿轨星途内容管理 API
+  version: 0.1.0-draft
+  description: >-
+    前端重建阶段的接口草案。管理员会话使用 HttpOnly Cookie；所有成功响应使用 ApiEnvelope，
+    文章列表和后台列表使用统一 PageData。实现前需由前后端 Agent 和主协调者共同冻结。
+servers:
+  - url: /
+security: []
+tags:
+  - name: PublicSite
+  - name: PublicPosts
+  - name: PublicInteraction
+  - name: AdminAuth
+  - name: AdminPosts
+  - name: AdminTaxonomy
+  - name: AdminInteraction
+  - name: AdminMedia
+  - name: AdminSettings
+  - name: AdminDashboard
+paths:
+  /api/site:
+    get:
+      tags: [PublicSite]
+      summary: 获取公开站点配置
+      operationId: getPublicSite
+      responses:
+        '200':
+          description: 当前可公开展示的站点配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeSiteConfig'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/categories:
+    get:
+      tags: [PublicSite]
+      summary: 获取启用的文章分类
+      operationId: listPublicCategories
+      responses:
+        '200':
+          description: 按排序字段排列的公开分类
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeCategoryList'
+  /api/posts:
+    get:
+      tags: [PublicPosts]
+      summary: 分页查询已发布文章
+      operationId: listPublicPosts
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: duration
+          in: query
+          schema: { type: string, enum: [all, short, medium, long], default: all }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [newest, oldest, shortest, longest, title], default: newest }
+        - name: featured
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: 公开文章分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopePublicPostPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/posts/{slug}:
+    get:
+      tags: [PublicPosts]
+      summary: 获取已发布文章详情
+      operationId: getPublicPost
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: 文章详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopePostDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/posts/{slug}/comments:
+    get:
+      tags: [PublicInteraction]
+      summary: 获取文章已审核评论
+      operationId: listPublicComments
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 已审核评论分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeCommentPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [PublicInteraction]
+      summary: 提交文章评论
+      operationId: createPublicComment
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentCreate'
+      responses:
+        '202':
+          description: 评论进入待审核队列
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeSubmission'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/messages:
+    post:
+      tags: [PublicInteraction]
+      summary: 提交首页访客留言或联系消息
+      operationId: createPublicMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageCreate'
+      responses:
+        '202':
+          description: 消息已收取，等待后台处理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeSubmission'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/admin/auth/login:
+    post:
+      tags: [AdminAuth]
+      summary: 管理员登录并创建会话
+      operationId: adminLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功；服务端设置 HttpOnly、SameSite 会话 Cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: 会话 Cookie，不允许前端 JavaScript 读取
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/admin/auth/csrf:
+    get:
+      tags: [AdminAuth]
+      summary: 初始化 CSRF 防护令牌
+      operationId: getCsrfToken
+      description: >-
+        在登录及其他 cookie 会话写操作前调用。服务端同时设置 XSRF-TOKEN Cookie，
+        并在响应体返回 token；客户端对 POST、PUT、PATCH、DELETE 请求发送 X-XSRF-TOKEN 请求头。
+      responses:
+        '200':
+          description: CSRF token 已生成并建立同源 token Cookie
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: XSRF-TOKEN Cookie；客户端可读取该 token 并回传至请求头。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeCsrfToken'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/admin/auth/logout:
+    post:
+      tags: [AdminAuth]
+      summary: 注销管理员会话
+      operationId: adminLogout
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/admin/auth/me:
+    get:
+      tags: [AdminAuth]
+      summary: 获取当前管理员
+      operationId: getCurrentAdmin
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          description: 当前管理员身份
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/admin/dashboard:
+    get:
+      tags: [AdminDashboard]
+      summary: 获取后台仪表盘统计
+      operationId: getAdminDashboard
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          description: 由真实数据聚合的后台统计
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeDashboard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/admin/posts:
+    get:
+      tags: [AdminPosts]
+      summary: 分页查询后台文章
+      operationId: listAdminPosts
+      security: [{ AdminSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, published, archived] }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: categoryId
+          in: query
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 管理文章分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminPostPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [AdminPosts]
+      summary: 创建文章草稿
+      operationId: createAdminPost
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostWrite'
+      responses:
+        '201':
+          description: 已创建草稿
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminPost'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/admin/posts/{postId}:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    get:
+      tags: [AdminPosts]
+      summary: 获取后台文章编辑数据
+      operationId: getAdminPost
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          description: 文章编辑数据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminPost'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [AdminPosts]
+      summary: 更新文章
+      operationId: updateAdminPost
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostWrite'
+      responses:
+        '200':
+          description: 已更新文章
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminPost'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [AdminPosts]
+      summary: 删除文章
+      operationId: deleteAdminPost
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/admin/posts/{postId}/status:
+    patch:
+      tags: [AdminPosts]
+      summary: 发布、撤回或归档文章
+      operationId: updateAdminPostStatus
+      security: [{ AdminSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [draft, published, archived] }
+                publishedAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: 状态已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminPost'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/admin/categories:
+    get:
+      tags: [AdminTaxonomy]
+      summary: 查询分类
+      operationId: listAdminCategories
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          description: 分类列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeCategoryList'
+    post:
+      tags: [AdminTaxonomy]
+      summary: 创建分类
+      operationId: createAdminCategory
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryWrite'
+      responses:
+        '201':
+          description: 分类已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeCategory'
+  /api/admin/categories/{categoryId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    put:
+      tags: [AdminTaxonomy]
+      summary: 更新分类
+      operationId: updateAdminCategory
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryWrite' }
+      responses:
+        '200':
+          description: 分类已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiEnvelopeCategory' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [AdminTaxonomy]
+      summary: 删除未被文章引用的分类
+      operationId: deleteAdminCategory
+      security: [{ AdminSession: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/tags:
+    get:
+      tags: [AdminTaxonomy]
+      summary: 查询标签
+      operationId: listAdminTags
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          description: 标签列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiEnvelopeTagList' }
+    post:
+      tags: [AdminTaxonomy]
+      summary: 创建标签
+      operationId: createAdminTag
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagWrite' }
+      responses:
+        '201':
+          description: 标签已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiEnvelopeTag' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/admin/tags/{tagId}:
+    parameters:
+      - name: tagId
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    put:
+      tags: [AdminTaxonomy]
+      summary: 更新标签
+      operationId: updateAdminTag
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagWrite' }
+      responses:
+        '200':
+          description: 标签已更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiEnvelopeTag' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [AdminTaxonomy]
+      summary: 删除标签
+      operationId: deleteAdminTag
+      security: [{ AdminSession: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/media:
+    get:
+      tags: [AdminMedia]
+      summary: 查询媒体库
+      operationId: listAdminMedia
+      security: [{ AdminSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: 媒体分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeMediaPage'
+    post:
+      tags: [AdminMedia]
+      summary: 上传媒体文件
+      operationId: uploadAdminMedia
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                alt: { type: string, maxLength: 300 }
+      responses:
+        '201':
+          description: 文件已保存并登记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeMedia'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+  /api/admin/media/{mediaId}:
+    delete:
+      tags: [AdminMedia]
+      summary: 删除未被内容引用的媒体
+      operationId: deleteAdminMedia
+      security: [{ AdminSession: [] }]
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/comments:
+    get:
+      tags: [AdminInteraction]
+      summary: 查询文章评论及审核队列
+      operationId: listAdminComments
+      security: [{ AdminSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, approved, rejected, spam] }
+      responses:
+        '200':
+          description: 评论分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAdminCommentPage'
+  /api/admin/comments/{commentId}/status:
+    patch:
+      tags: [AdminInteraction]
+      summary: 审核评论
+      operationId: moderateComment
+      security: [{ AdminSession: [] }]
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [approved, rejected, spam] }
+      responses:
+        '200':
+          $ref: '#/components/responses/Ok'
+  /api/admin/messages:
+    get:
+      tags: [AdminInteraction]
+      summary: 查询首页留言和联系消息
+      operationId: listAdminMessages
+      security: [{ AdminSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: source
+          in: query
+          schema: { type: string, enum: [guestbook, contact] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [new, in_progress, resolved, spam] }
+      responses:
+        '200':
+          description: 消息分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeMessagePage'
+  /api/admin/messages/{messageId}:
+    patch:
+      tags: [AdminInteraction]
+      summary: 更新联系消息处理状态和内部备注
+      operationId: updateAdminMessage
+      security: [{ AdminSession: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                status: { type: string, enum: [new, in_progress, resolved, spam] }
+                adminNote: { type: [string, 'null'], maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/site-settings:
+    get:
+      tags: [AdminSettings]
+      summary: 获取站点配置
+      operationId: getAdminSiteSettings
+      security: [{ AdminSession: [] }]
+      responses:
+        '200':
+          description: 可编辑的站点配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeSiteConfig'
+    put:
+      tags: [AdminSettings]
+      summary: 更新站点配置
+      operationId: updateAdminSiteSettings
+      security: [{ AdminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteConfigWrite'
+      responses:
+        '200':
+          description: 配置已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeSiteConfig'
+components:
+  securitySchemes:
+    AdminSession:
+      type: apiKey
+      in: cookie
+      name: YIGUI_SESSION
+      description: HttpOnly、SameSite 会话 Cookie；生产环境须启用 Secure 与 CSRF 防护。
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 12 }
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 180 }
+    PostId:
+      name: postId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+  schemas:
+    ApiEnvelope:
+      type: object
+      required: [code, message, traceId]
+      properties:
+        code: { type: string, example: OK }
+        message: { type: string, example: 成功 }
+        data: {}
+        traceId: { type: string }
+    PageData:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items: { type: array, items: {} }
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }
+    PublicPost:
+      type: object
+      required: [slug, title, excerpt, category, coverUrl, publishedAt, readMinutes]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        excerpt: { type: string }
+        category: { type: string }
+        categorySlug: { type: string }
+        tags: { type: array, items: { type: string } }
+        coverUrl: { type: string, format: uri-reference }
+        publishedAt: { type: string, format: date-time }
+        readMinutes: { type: integer, minimum: 1 }
+        authorName: { type: string }
+    PostDetail:
+      allOf:
+        - $ref: '#/components/schemas/PublicPost'
+        - type: object
+          required: [bodyMarkdown]
+          properties:
+            bodyMarkdown: { type: string }
+            quote: { type: string }
+            seoTitle: { type: string }
+            seoDescription: { type: string }
+    AdminPost:
+      allOf:
+        - $ref: '#/components/schemas/PostDetail'
+        - type: object
+          required: [id, status, visibility, updatedAt]
+          properties:
+            id: { type: integer, format: int64 }
+            status: { type: string, enum: [draft, published, archived] }
+            visibility: { type: string, enum: [public, private] }
+            featuredOrder: { type: [integer, 'null'] }
+            updatedAt: { type: string, format: date-time }
+    AdminPostSummary:
+      type: object
+      required: [id, slug, title, status, visibility, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        slug: { type: string }
+        title: { type: string }
+        excerpt: { type: string }
+        category: { type: string }
+        status: { type: string, enum: [draft, published, archived] }
+        visibility: { type: string, enum: [public, private] }
+        coverUrl: { type: [string, 'null'], format: uri-reference }
+        updatedAt: { type: string, format: date-time }
+    PostWrite:
+      type: object
+      required: [title, bodyMarkdown, status, visibility]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 240 }
+        slug: { type: string, maxLength: 180 }
+        excerpt: { type: string, maxLength: 600 }
+        bodyMarkdown: { type: string }
+        quote: { type: string, maxLength: 500 }
+        coverMediaId: { type: [integer, 'null'], format: int64 }
+        categoryId: { type: [integer, 'null'], format: int64 }
+        tagIds: { type: array, items: { type: integer, format: int64 } }
+        status: { type: string, enum: [draft, published, archived] }
+        visibility: { type: string, enum: [public, private] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        featuredOrder: { type: [integer, 'null'] }
+        seoTitle: { type: string, maxLength: 240 }
+        seoDescription: { type: string, maxLength: 500 }
+    Category:
+      type: object
+      required: [id, name, slug, sortOrder, enabled]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
+    CategoryWrite:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        slug: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        sortOrder: { type: integer }
+        enabled: { type: boolean, default: true }
+    Tag:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+    TagWrite:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        slug: { type: string, minLength: 1, maxLength: 100 }
+    PublicComment:
+      type: object
+      required: [id, postSlug, name, body, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        postSlug: { type: string }
+        name: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+    AdminComment:
+      allOf:
+        - $ref: '#/components/schemas/PublicComment'
+        - type: object
+          required: [status]
+          properties:
+            email: { type: [string, 'null'], format: email }
+            postTitle: { type: string }
+            status: { type: string, enum: [pending, approved, rejected, spam] }
+    CommentCreate:
+      type: object
+      required: [name, body]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        email: { type: [string, 'null'], format: email, maxLength: 200 }
+        body: { type: string, minLength: 1, maxLength: 1200 }
+    Message:
+      type: object
+      required: [id, source, name, subject, body, status, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        source: { type: string, enum: [guestbook, contact] }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        subject: { type: string }
+        body: { type: string }
+        status: { type: string, enum: [new, in_progress, resolved, spam] }
+        adminNote: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    MessageCreate:
+      type: object
+      required: [source, name, subject, body]
+      properties:
+        source:
+          type: string
+          enum: [guestbook, contact]
+          description: 首页留言传 guestbook；联系页表单传 contact。
+        name: { type: string, minLength: 1, maxLength: 60 }
+        email: { type: [string, 'null'], format: email, maxLength: 200 }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        body: { type: string, minLength: 1, maxLength: 2000 }
+    MediaAsset:
+      type: object
+      required: [id, url, fileName, mimeType, sizeBytes, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        url: { type: string, format: uri-reference }
+        fileName: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        width: { type: [integer, 'null'] }
+        height: { type: [integer, 'null'] }
+        alt: { type: string }
+        createdAt: { type: string, format: date-time }
+    SiteConfig:
+      type: object
+      properties:
+        siteTitle: { type: string }
+        heroTitle: { type: string }
+        heroDescription: { type: string }
+        heroActionLabel: { type: string }
+        heroActionUrl: { type: string }
+        authorName: { type: string }
+        authorBio: { type: string }
+        contactEmail: { type: string, format: email }
+        location: { type: string }
+        socialLinks: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
+        footerLinks: { type: array, items: { $ref: '#/components/schemas/FooterLink' } }
+        gallery: { type: array, items: { $ref: '#/components/schemas/GalleryItem' } }
+        heroCharacters: { type: array, items: { $ref: '#/components/schemas/HeroCharacter' } }
+        featuredPostSlugs: { type: array, items: { type: string } }
+    SocialLink:
+      type: object
+      required: [platform, label, url, sortOrder, enabled]
+      properties:
+        platform: { type: string, enum: [qq, wechat, bilibili, x, github, email, other] }
+        label: { type: string, maxLength: 80 }
+        url: { type: string, format: uri }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
+    FooterLink:
+      type: object
+      required: [label, url, sortOrder, enabled]
+      properties:
+        label: { type: string, maxLength: 80 }
+        url: { type: string, maxLength: 500 }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
+    GalleryItem:
+      type: object
+      required: [mediaId, title, description, sortOrder, enabled]
+      properties:
+        mediaId: { type: integer, format: int64 }
+        title: { type: string, maxLength: 160 }
+        description: { type: string, maxLength: 500 }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
+    HeroCharacter:
+      type: object
+      required: [name, imageMediaId, dialogue, sortOrder, enabled]
+      properties:
+        name: { type: string, maxLength: 80 }
+        imageMediaId: { type: integer, format: int64 }
+        dialogue: { type: array, items: { type: string, maxLength: 300 } }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
+    SiteConfigWrite:
+      $ref: '#/components/schemas/SiteConfig'
+    AdminUser:
+      type: object
+      required: [id, username, displayName, role]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [ADMIN] }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 1, maxLength: 200, format: password }
+    CsrfToken:
+      type: object
+      required: [headerName, token]
+      properties:
+        headerName: { type: string, const: X-XSRF-TOKEN }
+        token: { type: string, minLength: 1 }
+    Submission:
+      type: object
+      required: [id, status, message]
+      properties:
+        id: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, new] }
+        message: { type: string }
+    Dashboard:
+      type: object
+      required: [publishedPosts, drafts, pendingComments, newMessages]
+      properties:
+        publishedPosts: { type: integer }
+        drafts: { type: integer }
+        pendingComments: { type: integer }
+        newMessages: { type: integer }
+    ApiEnvelopePublicPostPage:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageData'
+                - properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/PublicPost' } }
+    ApiEnvelopeAdminPostPage:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageData'
+                - properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/AdminPostSummary' } }
+    ApiEnvelopeCommentPage:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageData'
+                - properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/PublicComment' } }
+    ApiEnvelopeAdminCommentPage:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageData'
+                - properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/AdminComment' } }
+    ApiEnvelopeMessagePage:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageData'
+                - properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/Message' } }
+    ApiEnvelopeMediaPage:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageData'
+                - properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/MediaAsset' } }
+    ApiEnvelopePostDetail:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/PostDetail' }
+    ApiEnvelopeAdminPost:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AdminPost' }
+    ApiEnvelopeCategory:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Category' }
+    ApiEnvelopeCategoryList:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { type: array, items: { $ref: '#/components/schemas/Category' } }
+    ApiEnvelopeTag:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Tag' }
+    ApiEnvelopeTagList:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { type: array, items: { $ref: '#/components/schemas/Tag' } }
+    ApiEnvelopeSiteConfig:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/SiteConfig' }
+    ApiEnvelopeAdminUser:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AdminUser' }
+    ApiEnvelopeCsrfToken:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CsrfToken' }
+    ApiEnvelopeDashboard:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Dashboard' }
+    ApiEnvelopeSubmission:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Submission' }
+    ApiEnvelopeMedia:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/MediaAsset' }
+    ErrorBody:
+      type: object
+      required: [code, message, traceId]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        traceId: { type: string }
+        data: { type: [object, 'null'] }
+  responses:
+    Ok:
+      description: 操作成功
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiEnvelope' }
+    BadRequest:
+      description: 请求校验失败
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    Unauthorized:
+      description: 未登录或会话失效
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    NotFound:
+      description: 资源不存在或不可公开
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    Conflict:
+      description: 状态冲突或资源仍被引用
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    RateLimited:
+      description: 请求过于频繁
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    PayloadTooLarge:
+      description: 上传文件超过限制
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    ServerError:
+      description: 服务端异常
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
