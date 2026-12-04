@@ -36,7 +36,13 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
         this.objectMapper = objectMapper;
     }
 
-    @Override public Map<String, Object> getAdmin() { return read(); }
+    @Override
+    public Map<String, Object> getAdmin() {
+        Map<String, Object> config = read();
+        addMediaUrls(config.get("gallery"), "mediaId");
+        addMediaUrls(config.get("heroCharacters"), "imageMediaId");
+        return config;
+    }
 
     @Override
     public Map<String, Object> getPublic() {
@@ -83,7 +89,7 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
         if (request == null) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SITE_SETTINGS", "站点配置不能为空");
         validateMediaReferences(request, "gallery", "mediaId");
         validateMediaReferences(request, "heroCharacters", "imageMediaId");
-        validateList(request, "socialLinks", Set.of("qq", "wechat", "bilibili", "x", "github", "email", "other"));
+        validateList(request, "socialLinks", Set.of("qq", "wechat", "bilibili", "x", "github", "facebook", "email", "other"));
         validateList(request, "gallery", null);
         validateList(request, "heroCharacters", null);
         validateList(request, "footerLinks", null);

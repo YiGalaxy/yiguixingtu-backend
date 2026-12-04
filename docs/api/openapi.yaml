@@ -913,7 +913,7 @@ components:
       type: object
       required: [platform, label, url, sortOrder, enabled]
       properties:
-        platform: { type: string, enum: [qq, wechat, bilibili, x, github, email, other] }
+        platform: { type: string, enum: [qq, wechat, bilibili, x, github, facebook, email, other] }
         label: { type: string, maxLength: 80 }
         url: { type: string, format: uri }
         sortOrder: { type: integer }

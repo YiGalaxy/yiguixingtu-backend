@@ -429,7 +429,8 @@ class ApplicationContextTest {
 
         String siteSettingsJson = "{\"siteTitle\":\"亿轨星途\",\"heroTitle\":\"出发\","
                 + "\"socialLinks\":[{\"platform\":\"github\",\"label\":\"代码\",\"url\":\"https://github.com/example\",\"sortOrder\":1,\"enabled\":true},"
-                + "{\"platform\":\"x\",\"label\":\"隐藏\",\"url\":\"https://x.com/example\",\"sortOrder\":2,\"enabled\":false}],"
+                + "{\"platform\":\"facebook\",\"label\":\"Facebook\",\"url\":\"https://facebook.com/example\",\"sortOrder\":2,\"enabled\":true},"
+                + "{\"platform\":\"x\",\"label\":\"隐藏\",\"url\":\"https://x.com/example\",\"sortOrder\":3,\"enabled\":false}],"
                 + "\"footerLinks\":[],\"gallery\":[{\"mediaId\":" + mediaId
                 + ",\"title\":\"测试图库\",\"description\":\"图库测试\",\"sortOrder\":1,\"enabled\":true}],"
                 + "\"heroCharacters\":[],\"featuredPostSlugs\":[]}";
@@ -438,7 +439,13 @@ class ApplicationContextTest {
         assertEquals(HttpStatus.OK, savedSettings.getStatusCode());
         ResponseEntity<String> publicSettings = restTemplate.getForEntity("/api/site", String.class);
         assertEquals("亿轨星途", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.siteTitle"));
-        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks.length()"));
+        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks.length()"));
+        assertEquals("https://facebook.com/example", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks[1].url"));
+        ResponseEntity<String> adminSettings = restTemplate.exchange("/api/admin/site-settings", HttpMethod.GET,
+                new HttpEntity<>(adminHeaders), String.class);
+        String uploadedMediaUrl = (String) com.jayway.jsonpath.JsonPath.read(uploadedMedia.getBody(), "$.data.url");
+        String configuredGalleryUrl = (String) com.jayway.jsonpath.JsonPath.read(adminSettings.getBody(), "$.data.gallery[0].url");
+        assertEquals(uploadedMediaUrl, configuredGalleryUrl);
         ResponseEntity<String> mediaUsedByGallery = restTemplate.exchange("/api/admin/media/" + mediaId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.CONFLICT, mediaUsedByGallery.getStatusCode());
