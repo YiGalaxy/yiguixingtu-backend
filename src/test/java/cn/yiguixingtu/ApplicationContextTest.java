@@ -2,6 +2,12 @@ package cn.yiguixingtu;
 
 import cn.yiguixingtu.auth.mapper.AdminUserMapper;
 import cn.yiguixingtu.auth.service.AdminBootstrapRunner;
+import cn.yiguixingtu.content.entity.Category;
+import cn.yiguixingtu.content.entity.Tag;
+import cn.yiguixingtu.content.mapper.CategoryMapper;
+import cn.yiguixingtu.content.mapper.TagMapper;
+import cn.yiguixingtu.media.entity.MediaAsset;
+import cn.yiguixingtu.media.mapper.MediaAssetMapper;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +54,15 @@ class ApplicationContextTest {
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private CategoryMapper categoryMapper;
+
+    @Autowired
+    private TagMapper tagMapper;
+
+    @Autowired
+    private MediaAssetMapper mediaAssetMapper;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class TestSessionConfiguration {
@@ -218,6 +233,97 @@ class ApplicationContextTest {
         ResponseEntity<String> deletedCategory = restTemplate.exchange("/api/admin/categories/" + categoryId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.OK, deletedCategory.getStatusCode());
+    }
+
+    @Test
+    void postCrudPublicationFiltersPaginationAndRelationConstraints() {
+        ResponseEntity<String> csrfResponse = restTemplate.getForEntity("/api/admin/auth/csrf", String.class);
+        String csrfToken = com.jayway.jsonpath.JsonPath.read(csrfResponse.getBody(), "$.data.token");
+        String csrfCookie = cookieValue(csrfResponse, "XSRF-TOKEN");
+        HttpHeaders loginHeaders = jsonHeaders();
+        loginHeaders.set("Cookie", csrfCookie);
+        loginHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> login = restTemplate.exchange("/api/admin/auth/login", HttpMethod.POST,
+                new HttpEntity<>("{\"username\":\"testadmin\",\"password\":\"Test-only-Admin-Password-7f2a\"}", loginHeaders),
+                String.class);
+        assertEquals(HttpStatus.OK, login.getStatusCode());
+        HttpHeaders adminHeaders = jsonHeaders();
+        adminHeaders.set("Cookie", cookieValue(login, "YIGUI_SESSION") + "; " + csrfCookie);
+        adminHeaders.set("X-XSRF-TOKEN", csrfToken);
+
+        Category category = new Category();
+        category.setName("文章测试分类");
+        category.setSlug("post-test-" + System.nanoTime());
+        category.setEnabled(true);
+        category.setSortOrder(0);
+        category.setCreatedAt(java.time.Instant.now());
+        category.setUpdatedAt(java.time.Instant.now());
+        categoryMapper.insert(category);
+        Tag tag = new Tag();
+        tag.setName("文章测试标签");
+        tag.setSlug("post-tag-" + System.nanoTime());
+        tag.setCreatedAt(java.time.Instant.now());
+        tag.setUpdatedAt(java.time.Instant.now());
+        tagMapper.insert(tag);
+        MediaAsset media = new MediaAsset();
+        media.setFileName("cover.webp");
+        media.setMimeType("image/webp");
+        media.setSizeBytes(128L);
+        media.setStorageKey("test/cover.webp");
+        media.setCreatedAt(java.time.Instant.now());
+        mediaAssetMapper.insert(media);
+
+        String body = "{\"title\":\"星途测试文章\",\"slug\":\"post-test-" + System.nanoTime()
+                + "\",\"excerpt\":\"用于筛选的测试摘要\",\"bodyMarkdown\":\"# 正文\\n\\n内容足够可读\","
+                + "\"status\":\"draft\",\"visibility\":\"public\",\"categoryId\":" + category.getId()
+                + ",\"tagIds\":[" + tag.getId() + "],\"coverMediaId\":" + media.getId() + "}";
+        ResponseEntity<String> created = restTemplate.exchange("/api/admin/posts", HttpMethod.POST,
+                new HttpEntity<>(body, adminHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        long postId = ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.id")).longValue();
+        String slug = com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.slug");
+        assertEquals(category.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.categoryId")).longValue());
+        assertEquals(tag.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tagIds[0]")).longValue());
+        assertEquals(media.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.coverMediaId")).longValue());
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity("/api/posts/" + slug, String.class).getStatusCode());
+        assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(
+                restTemplate.getForEntity("/api/posts?q=测试摘要", String.class).getBody(), "$.data.total"));
+
+        ResponseEntity<String> categoryInUse = restTemplate.exchange("/api/admin/categories/" + category.getId(),
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, categoryInUse.getStatusCode());
+        ResponseEntity<String> tagInUse = restTemplate.exchange("/api/admin/tags/" + tag.getId(),
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, tagInUse.getStatusCode());
+        String updated = body.replace("星途测试文章", "更新后的星途文章").replace("post-test-", "updated-post-test-");
+        ResponseEntity<String> updateResponse = restTemplate.exchange("/api/admin/posts/" + postId, HttpMethod.PUT,
+                new HttpEntity<>(updated, adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, updateResponse.getStatusCode());
+        ResponseEntity<String> published = restTemplate.exchange("/api/admin/posts/" + postId + "/status", HttpMethod.PATCH,
+                new HttpEntity<>("{\"status\":\"published\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, published.getStatusCode());
+        String publishedSlug = com.jayway.jsonpath.JsonPath.read(published.getBody(), "$.data.slug");
+        ResponseEntity<String> publicList = restTemplate.getForEntity(
+                "/api/posts?page=1&size=1&category=" + category.getSlug() + "&q=更新后的&duration=all", String.class);
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.total"));
+        assertEquals(publishedSlug, com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.items[0].slug"));
+        assertEquals(HttpStatus.OK, restTemplate.getForEntity("/api/posts/" + publishedSlug, String.class).getStatusCode());
+        ResponseEntity<String> adminList = restTemplate.exchange("/api/admin/posts?page=1&size=1&status=published",
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.total"));
+
+        ResponseEntity<String> withdrawn = restTemplate.exchange("/api/admin/posts/" + postId + "/status", HttpMethod.PATCH,
+                new HttpEntity<>("{\"status\":\"draft\"}", adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, withdrawn.getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity("/api/posts/" + publishedSlug, String.class).getStatusCode());
+        ResponseEntity<String> deleted = restTemplate.exchange("/api/admin/posts/" + postId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.OK, deleted.getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/categories/" + category.getId(),
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + tag.getId(),
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        mediaAssetMapper.deleteById(media.getId());
     }
 
     private HttpHeaders jsonHeaders() {
