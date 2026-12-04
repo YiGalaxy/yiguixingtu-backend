@@ -6,8 +6,6 @@ import cn.yiguixingtu.content.entity.Category;
 import cn.yiguixingtu.content.entity.Tag;
 import cn.yiguixingtu.content.mapper.CategoryMapper;
 import cn.yiguixingtu.content.mapper.TagMapper;
-import cn.yiguixingtu.media.entity.MediaAsset;
-import cn.yiguixingtu.media.mapper.MediaAssetMapper;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,12 +17,14 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRe
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.session.MapSessionRepository;
@@ -60,9 +60,6 @@ class ApplicationContextTest {
 
     @Autowired
     private TagMapper tagMapper;
-
-    @Autowired
-    private MediaAssetMapper mediaAssetMapper;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class TestSessionConfiguration {
@@ -265,18 +262,25 @@ class ApplicationContextTest {
         tag.setCreatedAt(java.time.Instant.now());
         tag.setUpdatedAt(java.time.Instant.now());
         tagMapper.insert(tag);
-        MediaAsset media = new MediaAsset();
-        media.setFileName("cover.webp");
-        media.setMimeType("image/webp");
-        media.setSizeBytes(128L);
-        media.setStorageKey("test/cover.webp");
-        media.setCreatedAt(java.time.Instant.now());
-        mediaAssetMapper.insert(media);
+        byte[] png = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ioAAAAASUVORK5CYII=");
+        MultipartBodyBuilder uploadForm = new MultipartBodyBuilder();
+        uploadForm.part("file", new ByteArrayResource(png) {
+            @Override public String getFilename() { return "cover.png"; }
+        }).contentType(MediaType.IMAGE_PNG);
+        uploadForm.part("alt", "封面图片");
+        HttpHeaders uploadHeaders = new HttpHeaders();
+        uploadHeaders.set("Cookie", adminHeaders.getFirst("Cookie"));
+        uploadHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> uploadedMedia = restTemplate.exchange("/api/admin/media", HttpMethod.POST,
+                new HttpEntity<>(uploadForm.build(), uploadHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, uploadedMedia.getStatusCode());
+        long mediaId = ((Number) com.jayway.jsonpath.JsonPath.read(uploadedMedia.getBody(), "$.data.id")).longValue();
 
         String body = "{\"title\":\"星途测试文章\",\"slug\":\"post-test-" + System.nanoTime()
                 + "\",\"excerpt\":\"用于筛选的测试摘要\",\"bodyMarkdown\":\"# 正文\\n\\n内容足够可读\","
                 + "\"status\":\"draft\",\"visibility\":\"public\",\"categoryId\":" + category.getId()
-                + ",\"tagIds\":[" + tag.getId() + "],\"coverMediaId\":" + media.getId() + "}";
+                + ",\"tagIds\":[" + tag.getId() + "],\"coverMediaId\":" + mediaId + "}";
         ResponseEntity<String> created = restTemplate.exchange("/api/admin/posts", HttpMethod.POST,
                 new HttpEntity<>(body, adminHeaders), String.class);
         assertEquals(HttpStatus.CREATED, created.getStatusCode());
@@ -284,7 +288,7 @@ class ApplicationContextTest {
         String slug = com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.slug");
         assertEquals(category.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.categoryId")).longValue());
         assertEquals(tag.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.tagIds[0]")).longValue());
-        assertEquals(media.getId(), ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.coverMediaId")).longValue());
+        assertEquals(mediaId, ((Number) com.jayway.jsonpath.JsonPath.read(created.getBody(), "$.data.coverMediaId")).longValue());
         assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity("/api/posts/" + slug, String.class).getStatusCode());
         assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(
                 restTemplate.getForEntity("/api/posts?q=测试摘要", String.class).getBody(), "$.data.total"));
@@ -295,6 +299,9 @@ class ApplicationContextTest {
         ResponseEntity<String> tagInUse = restTemplate.exchange("/api/admin/tags/" + tag.getId(),
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.CONFLICT, tagInUse.getStatusCode());
+        ResponseEntity<String> mediaInUse = restTemplate.exchange("/api/admin/media/" + mediaId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(HttpStatus.CONFLICT, mediaInUse.getStatusCode());
         String updated = body.replace("星途测试文章", "更新后的星途文章").replace("post-test-", "updated-post-test-");
         ResponseEntity<String> updateResponse = restTemplate.exchange("/api/admin/posts/" + postId, HttpMethod.PUT,
                 new HttpEntity<>(updated, adminHeaders), String.class);
@@ -323,7 +330,11 @@ class ApplicationContextTest {
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + tag.getId(),
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
-        mediaAssetMapper.deleteById(media.getId());
+        ResponseEntity<String> mediaList = restTemplate.exchange("/api/admin/media?page=1&size=10&q=cover.png",
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(mediaList.getBody(), "$.data.total"));
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/media/" + mediaId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
     }
 
     private HttpHeaders jsonHeaders() {

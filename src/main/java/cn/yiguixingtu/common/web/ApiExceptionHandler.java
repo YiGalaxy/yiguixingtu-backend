@@ -12,6 +12,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,6 +33,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class})
     ResponseEntity<ApiError> handleValidationException(Exception exception) {
         return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "请求参数不符合要求");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException exception) {
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "MEDIA_TOO_LARGE", "上传文件超过服务器大小限制");
     }
 
     @ExceptionHandler(AuthenticationException.class)

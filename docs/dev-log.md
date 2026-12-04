@@ -36,3 +36,13 @@
 - 验证：`mvn -B -ntp clean verify` 通过（9 项测试）；新增随机端口 HTTP 集成测试覆盖分页/筛选、草稿隔离、文章创建/更新/发布/撤回/删除、关系恢复及分类/标签外键冲突 409。H2/MySQL mode 验证 Flyway V1-V3；真实 MySQL/Redis 运行验证仍待 Docker Engine 可用后补测。
 - 提交：待测试确认后提交 `feat(文章): 增加文章管理与公开阅读接口`。
 - 下一步：实现媒体上传、存储路径安全校验、元数据管理和封面引用删除保护。
+
+## 2026-12-04：媒体库与图片上传切片
+
+- 契约：按 `docs/api/openapi.yaml` 实现媒体分页查询、multipart 上传和删除接口。
+- 存储：图片写入 `UPLOAD_DIR` 配置目录（默认 `./data/media`），容器卷持久化到 `/var/lib/yiguixingtu/media`，Nginx 通过 `/media/` 提供只读访问；数据库只存随机存储键和原始文件元数据。
+- 校验：默认最多 10 MiB；仅允许 PNG/JPEG/GIF/WebP，校验文件签名与 multipart MIME 一致，PNG/JPEG/GIF 另经 ImageIO 解码；原始文件名只作为展示元数据，不参与存储路径。使用 UUID 文件名并限制路径解析必须留在存储根目录内。
+- 删除保护：文章封面引用媒体时返回 409；外键约束作最后保护。文章删除后允许删除媒体记录和文件。
+- 验证：`ApplicationContextTest.postCrudPublicationFiltersPaginationAndRelationConstraints` 通过真实 HTTP multipart 上传、媒体分页、封面引用冲突与解除引用后删除流程；完整 `clean verify` 待本切片收尾时运行。真实 Docker/MySQL/Redis 验证由集成环境启动后补测。
+- 提交：待全量测试通过后提交 `feat(媒体): 增加安全图片上传与媒体库接口`。
+- 下一步：根据 OpenAPI 继续站点配置、图库/角色图、留言与评论管理和前台提交接口。
