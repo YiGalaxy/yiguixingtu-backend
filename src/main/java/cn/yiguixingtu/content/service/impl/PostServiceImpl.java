@@ -19,6 +19,8 @@ import cn.yiguixingtu.content.mapper.TagMapper;
 import cn.yiguixingtu.content.service.PostService;
 import cn.yiguixingtu.media.entity.MediaAsset;
 import cn.yiguixingtu.media.mapper.MediaAssetMapper;
+import cn.yiguixingtu.site.entity.SiteSettings;
+import cn.yiguixingtu.site.mapper.SiteSettingsMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.text.Normalizer;
 import java.time.Instant;
@@ -39,6 +41,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class PostServiceImpl implements PostService {
@@ -48,15 +52,20 @@ public class PostServiceImpl implements PostService {
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
     private final MediaAssetMapper mediaAssetMapper;
+    private final SiteSettingsMapper siteSettingsMapper;
+    private final ObjectMapper objectMapper;
 
     public PostServiceImpl(PostMapper postMapper, PostTagMapper postTagMapper,
                            CategoryMapper categoryMapper, TagMapper tagMapper,
-                           MediaAssetMapper mediaAssetMapper) {
+                           MediaAssetMapper mediaAssetMapper, SiteSettingsMapper siteSettingsMapper,
+                           ObjectMapper objectMapper) {
         this.postMapper = postMapper;
         this.postTagMapper = postTagMapper;
         this.categoryMapper = categoryMapper;
         this.tagMapper = tagMapper;
         this.mediaAssetMapper = mediaAssetMapper;
+        this.siteSettingsMapper = siteSettingsMapper;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -166,8 +175,26 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional
     public void delete(long postId) {
-        requirePost(postId);
+        Post post = requirePost(postId);
+        removeFeaturedPostSlug(post.getSlug());
         postMapper.deleteById(postId);
+    }
+
+    private void removeFeaturedPostSlug(String slug) {
+        SiteSettings settings = siteSettingsMapper.selectById(1);
+        if (settings == null || !StringUtils.hasText(settings.getPayload())) return;
+        try {
+            Map<String, Object> config = objectMapper.readValue(settings.getPayload(), new TypeReference<>() { });
+            Object value = config.get("featuredPostSlugs");
+            if (!(value instanceof List<?> slugs) || !slugs.contains(slug)) return;
+            config.put("featuredPostSlugs", slugs.stream().filter(String.class::isInstance)
+                    .map(String.class::cast).filter(item -> !item.equals(slug)).toList());
+            settings.setPayload(objectMapper.writeValueAsString(config));
+            settings.setUpdatedAt(Instant.now());
+            siteSettingsMapper.updateById(settings);
+        } catch (Exception exception) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_SAVE_FAILED", "清理已删除文章的首页精选记录失败");
+        }
     }
 
     @Override

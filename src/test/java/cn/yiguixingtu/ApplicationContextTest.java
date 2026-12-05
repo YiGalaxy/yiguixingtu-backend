@@ -462,6 +462,9 @@ class ApplicationContextTest {
         ResponseEntity<String> deleted = restTemplate.exchange("/api/admin/posts/" + postId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);
         assertEquals(HttpStatus.OK, deleted.getStatusCode());
+        ResponseEntity<String> settingsAfterPostDelete = restTemplate.exchange("/api/admin/site-settings",
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
+        assertEquals(0, (int) com.jayway.jsonpath.JsonPath.read(settingsAfterPostDelete.getBody(), "$.data.featuredPostSlugs.length()"));
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/categories/" + category.getId(),
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/tags/" + tag.getId(),
