@@ -43,6 +43,7 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs").permitAll()
                         .requestMatchers("/api/admin/auth/csrf", "/api/admin/auth/login").permitAll()
                         .requestMatchers("/api/admin/**").authenticated()
+                        .requestMatchers("/api/site/stats", "/api/site/stats/views").permitAll()
                         .requestMatchers("/api/site", "/api/categories", "/api/posts", "/api/posts/**").permitAll()
                         .requestMatchers("/api/messages", "/api/comments").permitAll()
                         .anyRequest().denyAll())
