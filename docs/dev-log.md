@@ -100,3 +100,10 @@
 - 首页精选文章从站点配置读取 slug 时，按管理员保存顺序过滤仍公开发布的文章，避免数据库返回顺序改变首页排序。
 - 验证：mvn -B -ntp clean verify 通过，9 项测试全通过；集成测试验证历史 heroCharacters 不出现在公开/管理响应，选择 slug 保持有效。
 - 前端对应提交：`d2b5768cf050a7d7b1522fb482a555b130906245`；后端提交：`b54f4c4d4c1f39da2076a17110cc9cc7fa595998` `fix(站点): 清理固定首页角色配置并保持精选顺序`。OpenAPI SHA-256：`A2E9197AAF88635DDCD1F77DEDCEE9F4BC528522BC19C44756DFA4D32F0487B0`。
+
+## 2026-12-05：管理员会话延长
+
+- 管理员 Servlet Session 与 Redis Session 统一有效期延长到 14 天；返回的 `YIGUI_SESSION` 使用 HttpOnly、SameSite=Lax，并配置 14 天 Max-Age。登录仍使用原有 CSRF 校验、会话 ID 轮换及安全退出流程。
+- 验证：`mvn -B -ntp clean verify` 9 项测试通过；登录集成测试检查会话 Cookie 的 HttpOnly 和 `Max-Age=1209600`。
+- 前端对应提交：`063b3edf252b2a90c13d474741ef5c864c947280` `feat(后台): 优化操作提示与管理员会话体验`。
+- 提交：SHA 待补记。

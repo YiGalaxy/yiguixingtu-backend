@@ -15,6 +15,7 @@ spring:
     enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
   session:
+    timeout: 14d
     redis:
       namespace: yiguixingtu:session
   servlet:
@@ -67,4 +68,5 @@ server:
         http-only: true
         secure: ${SESSION_COOKIE_SECURE:false}
         same-site: lax
-      timeout: 8h
+        max-age: 14d
+      timeout: 14d

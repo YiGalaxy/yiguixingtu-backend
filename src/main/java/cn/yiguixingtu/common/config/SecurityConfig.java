@@ -20,6 +20,7 @@ import cn.yiguixingtu.auth.mapper.AdminUserMapper;
 import cn.yiguixingtu.auth.service.AdminUserDetailsService;
 import cn.yiguixingtu.common.web.ApiExceptionHandler;
 import org.springframework.http.HttpStatus;
+import java.time.Duration;
 
 @Configuration
 public class SecurityConfig {
@@ -74,13 +75,15 @@ public class SecurityConfig {
 
     @Bean
     CookieSerializer cookieSerializer(
-            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) {
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie,
+            @Value("${server.servlet.session.cookie.max-age:14d}") Duration cookieMaxAge) {
         DefaultCookieSerializer serializer = new DefaultCookieSerializer();
         serializer.setCookieName("YIGUI_SESSION");
         serializer.setCookiePath("/");
         serializer.setUseHttpOnlyCookie(true);
         serializer.setUseSecureCookie(secureCookie);
         serializer.setSameSite("Lax");
+        serializer.setCookieMaxAge(Math.toIntExact(cookieMaxAge.toSeconds()));
         return serializer;
     }
 

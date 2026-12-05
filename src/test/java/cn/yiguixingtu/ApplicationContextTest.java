@@ -126,7 +126,7 @@ class ApplicationContextTest {
         String sessionCookie = cookieValue(login, "YIGUI_SESSION");
         assertNotNull(sessionCookie);
         assertTrue(login.getHeaders().get(HttpHeaders.SET_COOKIE).stream()
-                .anyMatch(header -> header.startsWith("YIGUI_SESSION=") && header.contains("HttpOnly")));
+                .anyMatch(header -> header.startsWith("YIGUI_SESSION=") && header.contains("HttpOnly") && header.contains("Max-Age=1209600")));
 
         HttpHeaders currentHeaders = new HttpHeaders();
         currentHeaders.set("Cookie", sessionCookie);
@@ -182,7 +182,7 @@ class ApplicationContextTest {
         String sessionCookie = cookieValue(login, "YIGUI_SESSION");
         assertNotNull(sessionCookie, "successful login must set the documented session cookie");
         assertTrue(login.getHeaders().get(HttpHeaders.SET_COOKIE).stream()
-                .anyMatch(header -> header.startsWith("YIGUI_SESSION=") && header.contains("HttpOnly")));
+                .anyMatch(header -> header.startsWith("YIGUI_SESSION=") && header.contains("HttpOnly") && header.contains("Max-Age=1209600")));
 
         HttpHeaders adminHeaders = jsonHeaders();
         adminHeaders.set("Cookie", sessionCookie + "; " + csrfCookie);
