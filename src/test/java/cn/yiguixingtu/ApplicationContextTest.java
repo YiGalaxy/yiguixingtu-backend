@@ -203,11 +203,12 @@ class ApplicationContextTest {
         ResponseEntity<String> adminList = restTemplate.exchange("/api/admin/categories", HttpMethod.GET,
                 new HttpEntity<>(readHeaders), String.class);
         assertEquals(HttpStatus.OK, adminList.getStatusCode());
-        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.length()"));
+        assertEquals(3, (int) com.jayway.jsonpath.JsonPath.read(adminList.getBody(), "$.data.length()"));
 
         ResponseEntity<String> publicList = restTemplate.getForEntity("/api/categories", String.class);
-        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.length()"));
-        assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data[0].slug"));
+        assertEquals(3, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.length()"));
+        assertEquals("essay", com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data[0].slug"));
+        assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data[1].slug"));
 
         ResponseEntity<String> duplicate = restTemplate.exchange("/api/admin/categories", HttpMethod.POST,
                 new HttpEntity<>("{\"name\":\"重复分类\",\"slug\":\"city\"}", adminHeaders), String.class);
@@ -218,8 +219,8 @@ class ApplicationContextTest {
                 String.class);
         assertEquals(HttpStatus.OK, disabled.getStatusCode());
         ResponseEntity<String> publicAfterDisable = restTemplate.getForEntity("/api/categories", String.class);
-        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data.length()"));
-        assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data[0].slug"));
+        assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data.length()"));
+        assertEquals("reading", com.jayway.jsonpath.JsonPath.read(publicAfterDisable.getBody(), "$.data[1].slug"));
 
         ResponseEntity<String> createdTag = restTemplate.exchange("/api/admin/tags", HttpMethod.POST,
                 new HttpEntity<>("{\"name\":\"杭州\",\"slug\":\"hangzhou\",\"description\":\"城市漫游记录\",\"sortOrder\":2,\"enabled\":false}", adminHeaders), String.class);
