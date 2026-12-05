@@ -106,4 +106,4 @@
 - 管理员 Servlet Session 与 Redis Session 统一有效期延长到 14 天；返回的 `YIGUI_SESSION` 使用 HttpOnly、SameSite=Lax，并配置 14 天 Max-Age。登录仍使用原有 CSRF 校验、会话 ID 轮换及安全退出流程。
 - 验证：`mvn -B -ntp clean verify` 9 项测试通过；登录集成测试检查会话 Cookie 的 HttpOnly 和 `Max-Age=1209600`。
 - 前端对应提交：`063b3edf252b2a90c13d474741ef5c864c947280` `feat(后台): 优化操作提示与管理员会话体验`。
-- 提交：SHA 待补记。
+- 后端提交：`3499196cd95043e5aeefcba06c3e0068adb62272` `fix(认证): 延长管理员会话并持久化登录Cookie`。
