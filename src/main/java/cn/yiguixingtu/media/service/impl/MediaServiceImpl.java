@@ -137,10 +137,7 @@ public class MediaServiceImpl implements MediaService {
         if (postMapper.selectCount(Wrappers.<Post>lambdaQuery().eq(Post::getCoverMediaId, mediaId)) > 0) {
             throw new ApiException(HttpStatus.CONFLICT, "MEDIA_IN_USE", "仍有文章使用该图片，不能删除");
         }
-        if (hasActiveSiteSettingsReference(mediaId)) {
-            throw new ApiException(HttpStatus.CONFLICT, "MEDIA_IN_USE", "站点配置仍在使用该图片，不能删除");
-        }
-        removeInactiveSiteSettingsReferences(mediaId);
+        removeSiteSettingsReferences(mediaId);
         try {
             mediaMapper.deleteById(mediaId);
         } catch (DataIntegrityViolationException exception) {
@@ -163,16 +160,7 @@ public class MediaServiceImpl implements MediaService {
         }
     }
 
-    private boolean hasActiveSiteSettingsReference(long mediaId) {
-        Object gallery = readSiteSettings().get("gallery");
-        if (!(gallery instanceof List<?> list)) return false;
-        return list.stream().filter(Map.class::isInstance).map(item -> (Map<?, ?>) item)
-                .filter(item -> Boolean.TRUE.equals(item.get("enabled")))
-                .map(item -> item.get("mediaId")).filter(Number.class::isInstance)
-                .map(Number.class::cast).anyMatch(id -> id.longValue() == mediaId);
-    }
-
-    private void removeInactiveSiteSettingsReferences(long mediaId) {
+    private void removeSiteSettingsReferences(long mediaId) {
         SiteSettings settings = settingsMapper.selectById(1);
         if (settings == null || !StringUtils.hasText(settings.getPayload())) return;
         Map<String, Object> config = readSiteSettings();
@@ -181,8 +169,8 @@ public class MediaServiceImpl implements MediaService {
         List<Object> retained = new ArrayList<>();
         boolean changed = false;
         for (Object item : gallery) {
-            if (item instanceof Map<?, ?> fields && !Boolean.TRUE.equals(fields.get("enabled"))
-                    && fields.get("mediaId") instanceof Number id && id.longValue() == mediaId) {
+            if (item instanceof Map<?, ?> fields && fields.get("mediaId") instanceof Number id
+                    && id.longValue() == mediaId) {
                 changed = true;
             } else {
                 retained.add(item);
@@ -195,7 +183,7 @@ public class MediaServiceImpl implements MediaService {
             settings.setUpdatedAt(Instant.now());
             settingsMapper.updateById(settings);
         } catch (Exception exception) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_SAVE_FAILED", "清理停用的图库图片失败");
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_SAVE_FAILED", "清理图片墙引用失败");
         }
     }
 
