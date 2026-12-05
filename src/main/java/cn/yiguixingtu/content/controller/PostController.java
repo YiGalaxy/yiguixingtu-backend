@@ -23,8 +23,8 @@ public class PostController implements PostApi {
 
     @Override
     public ApiEnvelope<PageData<PublicPostDto>> listPublic(int page, int size, String category, String q,
-                                                           String duration, String sort, Boolean featured) {
-        return ApiEnvelope.success(service.listPublic(page, size, category, q, duration, sort, featured));
+                                                           String sort, Boolean featured) {
+        return ApiEnvelope.success(service.listPublic(page, size, category, q, sort, featured));
     }
 
     @Override

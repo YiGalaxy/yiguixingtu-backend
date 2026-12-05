@@ -11,7 +11,7 @@ import cn.yiguixingtu.content.dto.PublicPostDto;
 public interface PostService {
 
     PageData<PublicPostDto> listPublic(int page, int size, String category, String query,
-                                       String duration, String sort, Boolean featured);
+                                       String sort, Boolean featured);
 
     PostDetailDto getPublic(String slug);
 

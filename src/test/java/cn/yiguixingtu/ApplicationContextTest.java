@@ -377,7 +377,7 @@ class ApplicationContextTest {
         assertEquals(HttpStatus.OK, published.getStatusCode());
         String publishedSlug = com.jayway.jsonpath.JsonPath.read(published.getBody(), "$.data.slug");
         ResponseEntity<String> publicList = restTemplate.getForEntity(
-                "/api/posts?page=1&size=1&category=" + category.getSlug() + "&q=更新后的&duration=all", String.class);
+                "/api/posts?page=1&size=1&category=" + category.getSlug() + "&q=更新后的", String.class);
         assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.total"));
         assertEquals(publishedSlug, com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.items[0].slug"));
         assertEquals("公开优先标签", com.jayway.jsonpath.JsonPath.read(publicList.getBody(), "$.data.items[0].tags[0]"));

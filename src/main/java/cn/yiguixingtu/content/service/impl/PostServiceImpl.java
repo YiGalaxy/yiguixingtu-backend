@@ -33,7 +33,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -43,9 +42,6 @@ import org.springframework.util.StringUtils;
 
 @Service
 public class PostServiceImpl implements PostService {
-
-    private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[[^]]*]\\([^)]*\\)");
-    private static final Pattern MARKDOWN_SYNTAX = Pattern.compile("[#>*_`~\\[\\]()-]");
 
     private final PostMapper postMapper;
     private final PostTagMapper postTagMapper;
@@ -65,10 +61,9 @@ public class PostServiceImpl implements PostService {
 
     @Override
     public PageData<PublicPostDto> listPublic(int page, int size, String categorySlug, String query,
-                                              String duration, String sort, Boolean featured) {
+                                              String sort, Boolean featured) {
         validatePage(page, size);
-        validateEnum(duration, Set.of("all", "short", "medium", "long"), "duration");
-        validateEnum(sort, Set.of("newest", "oldest", "shortest", "longest", "title"), "sort");
+        validateEnum(sort, Set.of("newest", "oldest", "title"), "sort");
         Long categoryId = findEnabledCategoryId(categorySlug);
         if (StringUtils.hasText(categorySlug) && categoryId == null) {
             return new PageData<>(List.of(), page, size, 0);
@@ -87,7 +82,6 @@ public class PostServiceImpl implements PostService {
                 .isNull(Boolean.FALSE.equals(featured), Post::getFeaturedOrder));
 
         List<Post> filtered = posts.stream()
-                .filter(post -> matchesDuration(readMinutes(post.getBodyMarkdown()), duration))
                 .sorted(publicComparator(sort, Boolean.TRUE.equals(featured)))
                 .toList();
         int from = Math.min((page - 1) * size, filtered.size());
@@ -112,7 +106,7 @@ public class PostServiceImpl implements PostService {
         }
         PostRelations relations = loadRelations(List.of(post)).get(post.getId());
         return PostDetailDto.from(post, relations.categoryName(), relations.categorySlug(), relations.publicTagNames(),
-                relations.coverUrl(), readMinutes(post.getBodyMarkdown()));
+                relations.coverUrl());
     }
 
     @Override
@@ -155,7 +149,7 @@ public class PostServiceImpl implements PostService {
         Post post = requirePost(postId);
         PostRelations relations = loadRelations(List.of(post)).get(postId);
         return AdminPostDto.from(post, relations.categoryName(), relations.categorySlug(), relations.tagNames(),
-                relations.tagIds(), relations.coverUrl(), readMinutes(post.getBodyMarkdown()));
+                relations.tagIds(), relations.coverUrl());
     }
 
     @Override
@@ -317,14 +311,12 @@ public class PostServiceImpl implements PostService {
 
     private PublicPostDto publicDto(Post post, PostRelations relations) {
         return PublicPostDto.from(post, relations.categoryName(), relations.categorySlug(), relations.publicTagNames(),
-                relations.coverUrl(), readMinutes(post.getBodyMarkdown()));
+                relations.coverUrl());
     }
 
     private Comparator<Post> publicComparator(String sort, boolean featured) {
         Comparator<Post> comparator = switch (sort) {
             case "oldest" -> Comparator.comparing(Post::getPublishedAt, Comparator.nullsLast(Comparator.naturalOrder()));
-            case "shortest" -> Comparator.comparingInt(post -> readMinutes(post.getBodyMarkdown()));
-            case "longest" -> Comparator.<Post>comparingInt(post -> readMinutes(post.getBodyMarkdown())).reversed();
             case "title" -> Comparator.comparing(Post::getTitle, String.CASE_INSENSITIVE_ORDER);
             default -> Comparator.comparing(Post::getPublishedAt,
                     Comparator.nullsLast(Comparator.reverseOrder()));
@@ -332,22 +324,6 @@ public class PostServiceImpl implements PostService {
         if (featured) comparator = Comparator.comparing(Post::getFeaturedOrder,
                 Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(comparator);
         return comparator.thenComparing(Post::getId);
-    }
-
-    private boolean matchesDuration(int minutes, String duration) {
-        return switch (duration) {
-            case "short" -> minutes <= 5;
-            case "medium" -> minutes >= 6 && minutes <= 10;
-            case "long" -> minutes > 10;
-            default -> true;
-        };
-    }
-
-    private int readMinutes(String markdown) {
-        String text = MARKDOWN_IMAGE.matcher(markdown).replaceAll(" ");
-        text = MARKDOWN_SYNTAX.matcher(text).replaceAll(" ");
-        int characters = (int) text.codePoints().filter(codePoint -> !Character.isWhitespace(codePoint)).count();
-        return Math.max(1, (int) Math.ceil(characters / 400.0));
     }
 
     private void validatePage(int page, int size) {

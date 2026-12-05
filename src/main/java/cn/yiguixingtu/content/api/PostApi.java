@@ -32,7 +32,6 @@ public interface PostApi {
             @RequestParam(defaultValue = "12") int size,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "all") String duration,
             @RequestParam(defaultValue = "newest") String sort,
             @RequestParam(required = false) Boolean featured);
 
