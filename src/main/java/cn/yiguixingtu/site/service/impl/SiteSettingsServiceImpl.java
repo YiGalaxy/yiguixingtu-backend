@@ -11,6 +11,7 @@ import cn.yiguixingtu.site.service.SiteSettingsService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,7 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
                         .toList());
             }
         }
+        config.put("homeTestimonials", publicHomeTestimonials(config.get("homeTestimonials")));
         addMediaUrls(config.get("gallery"), "mediaId");
         Object featured = config.get("featuredPostSlugs");
         if (featured instanceof List<?> slugs) {
@@ -94,6 +96,7 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
         validateList(payload, "socialLinks", Set.of("qq", "wechat", "bilibili", "x", "github", "facebook", "email", "other"));
         validateList(payload, "gallery", null);
         validateList(payload, "footerLinks", null);
+        validateHomeTestimonials(payload);
         try {
             SiteSettings settings = mapper.selectById(1);
             settings.setPayload(objectMapper.writeValueAsString(payload));
@@ -141,6 +144,42 @@ public class SiteSettingsServiceImpl implements SiteSettingsService {
             Object platform = fields.get("platform");
             if (allowedPlatforms != null && platform != null && !allowedPlatforms.contains(platform)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SITE_SETTINGS", "社交平台类型不合法");
+            }
+        }
+    }
+
+    private List<Map<String, Object>> publicHomeTestimonials(Object value) {
+        if (!(value instanceof List<?> list)) return List.of();
+        List<Map<?, ?>> items = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> fields) || !Boolean.TRUE.equals(fields.get("enabled"))) continue;
+            if (!(fields.get("name") instanceof String name) || !org.springframework.util.StringUtils.hasText(name)) continue;
+            if (!(fields.get("text") instanceof String text) || !org.springframework.util.StringUtils.hasText(text)) continue;
+            items.add(fields);
+        }
+        items.sort(Comparator.comparingInt(item -> item.get("sortOrder") instanceof Number order ? order.intValue() : 0));
+        return items.stream().map(item -> Map.<String, Object>of(
+                "name", ((String) item.get("name")).trim(),
+                "text", ((String) item.get("text")).trim(),
+                "sortOrder", item.get("sortOrder") instanceof Number order ? order.intValue() : 0,
+                "enabled", true)).toList();
+    }
+
+    private void validateHomeTestimonials(Map<String, Object> request) {
+        Object value = request.get("homeTestimonials");
+        if (value == null) return;
+        if (!(value instanceof List<?> list) || list.size() > 20) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_HOME_TESTIMONIALS", "首页滚动留言最多设置 20 条");
+        }
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> fields)
+                    || !(fields.get("name") instanceof String name) || !org.springframework.util.StringUtils.hasText(name)
+                    || name.length() > 80
+                    || !(fields.get("text") instanceof String text) || !org.springframework.util.StringUtils.hasText(text)
+                    || text.length() > 500
+                    || !(fields.get("enabled") instanceof Boolean)
+                    || !(fields.get("sortOrder") instanceof Number)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_HOME_TESTIMONIALS", "首页滚动留言信息不完整或长度超限");
             }
         }
     }

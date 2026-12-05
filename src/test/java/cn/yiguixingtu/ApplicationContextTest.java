@@ -435,7 +435,9 @@ class ApplicationContextTest {
                 + "\"footerLinks\":[],\"gallery\":[{\"mediaId\":" + mediaId
                 + ",\"title\":\"测试图库\",\"description\":\"图库测试\",\"sortOrder\":1,\"enabled\":true}],"
                 + "\"heroCharacters\":[{\"name\":\"固定素材\",\"imageMediaId\":999,\"dialogue\":[],\"sortOrder\":1,\"enabled\":true}],"
-                + "\"featuredPostSlugs\":[\"" + publishedSlug + "\"]}";
+                + "\"featuredPostSlugs\":[\"" + publishedSlug + "\"],"
+                + "\"homeTestimonials\":[{\"name\":\"访客甲\",\"text\":\"一条公开留言\",\"sortOrder\":2,\"enabled\":true},"
+                + "{\"name\":\"访客乙\",\"text\":\"一条未启用留言\",\"sortOrder\":1,\"enabled\":false}]}";
         ResponseEntity<String> savedSettings = restTemplate.exchange("/api/admin/site-settings", HttpMethod.PUT,
                 new HttpEntity<>(siteSettingsJson, adminHeaders), String.class);
         assertEquals(HttpStatus.OK, savedSettings.getStatusCode());
@@ -444,6 +446,8 @@ class ApplicationContextTest {
         assertEquals(2, (int) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks.length()"));
         assertEquals("https://facebook.com/example", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.socialLinks[1].url"));
         assertEquals(publishedSlug, com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.featuredPostSlugs[0]"));
+        assertEquals(1, (int) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.homeTestimonials.length()"));
+        assertEquals("访客甲", com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data.homeTestimonials[0].name"));
         assertFalse(((java.util.Map<?, ?>) com.jayway.jsonpath.JsonPath.read(publicSettings.getBody(), "$.data")).containsKey("heroCharacters"));
         ResponseEntity<String> adminSettings = restTemplate.exchange("/api/admin/site-settings", HttpMethod.GET,
                 new HttpEntity<>(adminHeaders), String.class);
