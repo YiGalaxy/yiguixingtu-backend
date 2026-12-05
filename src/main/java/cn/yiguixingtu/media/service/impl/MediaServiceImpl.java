@@ -20,6 +20,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Value;
@@ -136,9 +137,10 @@ public class MediaServiceImpl implements MediaService {
         if (postMapper.selectCount(Wrappers.<Post>lambdaQuery().eq(Post::getCoverMediaId, mediaId)) > 0) {
             throw new ApiException(HttpStatus.CONFLICT, "MEDIA_IN_USE", "仍有文章使用该图片，不能删除");
         }
-        if (isReferencedBySiteSettings(mediaId)) {
+        if (hasActiveSiteSettingsReference(mediaId)) {
             throw new ApiException(HttpStatus.CONFLICT, "MEDIA_IN_USE", "站点配置仍在使用该图片，不能删除");
         }
+        removeInactiveSiteSettingsReferences(mediaId);
         try {
             mediaMapper.deleteById(mediaId);
         } catch (DataIntegrityViolationException exception) {
@@ -151,22 +153,50 @@ public class MediaServiceImpl implements MediaService {
         }
     }
 
-    private boolean isReferencedBySiteSettings(long mediaId) {
+    private Map<String, Object> readSiteSettings() {
         SiteSettings settings = settingsMapper.selectById(1);
-        if (settings == null || !StringUtils.hasText(settings.getPayload())) return false;
+        if (settings == null || !StringUtils.hasText(settings.getPayload())) return new java.util.LinkedHashMap<>();
         try {
-            Map<String, Object> config = objectMapper.readValue(settings.getPayload(), new TypeReference<>() { });
-            return references(config.get("gallery"), "mediaId", mediaId);
+            return objectMapper.readValue(settings.getPayload(), new TypeReference<>() { });
         } catch (Exception exception) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_INVALID", "站点配置无法读取");
         }
     }
 
-    private boolean references(Object value, String idKey, long mediaId) {
-        if (!(value instanceof List<?> list)) return false;
+    private boolean hasActiveSiteSettingsReference(long mediaId) {
+        Object gallery = readSiteSettings().get("gallery");
+        if (!(gallery instanceof List<?> list)) return false;
         return list.stream().filter(Map.class::isInstance).map(item -> (Map<?, ?>) item)
-                .map(item -> item.get(idKey)).filter(Number.class::isInstance)
+                .filter(item -> Boolean.TRUE.equals(item.get("enabled")))
+                .map(item -> item.get("mediaId")).filter(Number.class::isInstance)
                 .map(Number.class::cast).anyMatch(id -> id.longValue() == mediaId);
+    }
+
+    private void removeInactiveSiteSettingsReferences(long mediaId) {
+        SiteSettings settings = settingsMapper.selectById(1);
+        if (settings == null || !StringUtils.hasText(settings.getPayload())) return;
+        Map<String, Object> config = readSiteSettings();
+        Object galleryValue = config.get("gallery");
+        if (!(galleryValue instanceof List<?> gallery)) return;
+        List<Object> retained = new ArrayList<>();
+        boolean changed = false;
+        for (Object item : gallery) {
+            if (item instanceof Map<?, ?> fields && !Boolean.TRUE.equals(fields.get("enabled"))
+                    && fields.get("mediaId") instanceof Number id && id.longValue() == mediaId) {
+                changed = true;
+            } else {
+                retained.add(item);
+            }
+        }
+        if (!changed) return;
+        config.put("gallery", retained);
+        try {
+            settings.setPayload(objectMapper.writeValueAsString(config));
+            settings.setUpdatedAt(Instant.now());
+            settingsMapper.updateById(settings);
+        } catch (Exception exception) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SITE_SETTINGS_SAVE_FAILED", "清理停用的图库图片失败");
+        }
     }
 
     private Path resolveStorageKey(String key) {
