@@ -83,9 +83,9 @@ public class MediaServiceImpl implements MediaService {
         try {
             byte[] bytes = file.getBytes();
             ImageFormat format = ImageFormat.detect(bytes);
-            if (format == null || !format.mimeType.equalsIgnoreCase(file.getContentType())) {
+            if (format == null || !format.acceptsContentType(file.getContentType())) {
                 throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
-                        "仅支持 PNG、JPEG、GIF 或 WebP 图片，且文件内容类型必须匹配");
+                        "仅支持 PNG、JPEG、GIF 或 WebP 图片，请选择有效的图片文件");
             }
             Files.createDirectories(storageDirectory);
             String key = UUID.randomUUID() + "." + format.extension;
@@ -221,6 +221,16 @@ public class MediaServiceImpl implements MediaService {
             if (matches(bytes, WEBP.signature) && bytes.length >= 12 && bytes[8] == 'W' && bytes[9] == 'E'
                     && bytes[10] == 'B' && bytes[11] == 'P') return WEBP;
             return null;
+        }
+
+        boolean acceptsContentType(String contentType) {
+            if (contentType == null) return false;
+            String normalized = contentType.split(";", 2)[0].trim().toLowerCase(java.util.Locale.ROOT);
+            if (this.equals(JPEG)) {
+                return normalized.equals("image/jpeg") || normalized.equals("image/jpg")
+                        || normalized.equals("image/pjpeg") || normalized.equals("application/octet-stream");
+            }
+            return mimeType.equals(normalized);
         }
 
         private static boolean matches(byte[] data, byte[] prefix) {

@@ -6,6 +6,8 @@ import cn.yiguixingtu.content.entity.Category;
 import cn.yiguixingtu.content.entity.Tag;
 import cn.yiguixingtu.content.mapper.CategoryMapper;
 import cn.yiguixingtu.content.mapper.TagMapper;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +32,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.session.MapSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.test.context.ActiveProfiles;
+import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -328,6 +331,24 @@ class ApplicationContextTest {
             assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"),
                     java.nio.file.Files.getPosixFilePermissions(storedFile));
         }
+
+        ByteArrayOutputStream jpegBytes = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpg", jpegBytes));
+        MultipartBodyBuilder jpegForm = new MultipartBodyBuilder();
+        jpegForm.part("file", new ByteArrayResource(jpegBytes.toByteArray()) {
+            @Override public String getFilename() { return "portrait.jpg"; }
+        }).contentType(MediaType.parseMediaType("image/pjpeg"));
+        HttpHeaders jpegHeaders = new HttpHeaders();
+        jpegHeaders.set("Cookie", adminHeaders.getFirst("Cookie"));
+        jpegHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> uploadedJpeg = restTemplate.exchange("/api/admin/media", HttpMethod.POST,
+                new HttpEntity<>(jpegForm.build(), jpegHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, uploadedJpeg.getStatusCode(), uploadedJpeg.getBody());
+        long jpegMediaId = ((Number) com.jayway.jsonpath.JsonPath.read(uploadedJpeg.getBody(), "$.data.id")).longValue();
+        assertEquals("image/jpeg", com.jayway.jsonpath.JsonPath.read(uploadedJpeg.getBody(), "$.data.mimeType"));
+        assertTrue(((String) com.jayway.jsonpath.JsonPath.read(uploadedJpeg.getBody(), "$.data.fileName")).endsWith(".jpg"));
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/media/" + jpegMediaId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
 
         String body = "{\"title\":\"星途测试文章\",\"slug\":\"post-test-" + System.nanoTime()
                 + "\",\"excerpt\":\"用于筛选的测试摘要\",\"bodyMarkdown\":\"# 正文\\n\\n内容足够可读\","
