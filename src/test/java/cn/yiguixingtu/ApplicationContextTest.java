@@ -350,6 +350,24 @@ class ApplicationContextTest {
         assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/media/" + jpegMediaId,
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
 
+        ByteArrayOutputStream gifBytes = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "gif", gifBytes));
+        MultipartBodyBuilder mislabeledGifForm = new MultipartBodyBuilder();
+        mislabeledGifForm.part("file", new ByteArrayResource(gifBytes.toByteArray()) {
+            @Override public String getFilename() { return "qq-image.jpg"; }
+        }).contentType(MediaType.IMAGE_JPEG);
+        HttpHeaders mislabeledGifHeaders = new HttpHeaders();
+        mislabeledGifHeaders.set("Cookie", adminHeaders.getFirst("Cookie"));
+        mislabeledGifHeaders.set("X-XSRF-TOKEN", csrfToken);
+        ResponseEntity<String> uploadedMislabeledGif = restTemplate.exchange("/api/admin/media", HttpMethod.POST,
+                new HttpEntity<>(mislabeledGifForm.build(), mislabeledGifHeaders), String.class);
+        assertEquals(HttpStatus.CREATED, uploadedMislabeledGif.getStatusCode(), uploadedMislabeledGif.getBody());
+        long gifMediaId = ((Number) com.jayway.jsonpath.JsonPath.read(uploadedMislabeledGif.getBody(), "$.data.id")).longValue();
+        assertEquals("image/gif", com.jayway.jsonpath.JsonPath.read(uploadedMislabeledGif.getBody(), "$.data.mimeType"));
+        assertEquals("qq-image.gif", com.jayway.jsonpath.JsonPath.read(uploadedMislabeledGif.getBody(), "$.data.fileName"));
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/admin/media/" + gifMediaId,
+                HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+
         String body = "{\"title\":\"星途测试文章\",\"slug\":\"post-test-" + System.nanoTime()
                 + "\",\"excerpt\":\"用于筛选的测试摘要\",\"bodyMarkdown\":\"# 正文\\n\\n内容足够可读\","
                 + "\"status\":\"draft\",\"visibility\":\"public\",\"categoryId\":" + category.getId()
